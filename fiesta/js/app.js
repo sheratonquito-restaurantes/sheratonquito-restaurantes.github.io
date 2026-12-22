@@ -277,62 +277,122 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* =========================================================
-   ACCESO DE ADMINISTRACIÓN (PIN guardado en este navegador)
+   ACCESO: usuarios con contraseña (Administrador / Operador), guardados cifrados en este navegador
    ========================================================= */
 const Acceso = (() => {
-  const CLAVE = 'fiesta.pin';
-  async function huella(pin) {
-    const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sheraton-fiesta-pin:' + pin)));
-    return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  const CLAVE_U = 'fiesta.usuarios', CLAVE_S = 'fiesta.sesion';
+  const ROLES = { admin: 'Administrador', operador: 'Operador' };
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  async function derivar(clave, salHex) {
+    const sal = new Uint8Array(salHex.match(/../g).map(h => parseInt(h, 16)));
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 210000 }, k, 256));
   }
-  const pinValido = p => /^\d{4,8}$/.test(p);
+  const norm = u => String(u || '').trim().toLowerCase();
+  const usuarios = () => { const l = LS.get(CLAVE_U, []); return Array.isArray(l) ? l : []; };
+  const guardar = l => LS.set(CLAVE_U, l);
+
+  function validar({ nombre, usuario, clave, rol }) {
+    if (String(nombre || '').trim().length < 2) throw new Error('Escribe el nombre de la persona');
+    if (!/^[^\s]{3,60}$/.test(norm(usuario))) throw new Error('El usuario o correo debe tener al menos 3 caracteres y sin espacios');
+    if (String(clave || '').length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres');
+    if (!ROLES[rol]) throw new Error('Elige el tipo de usuario');
+  }
+  async function crearUsuario(datos) {
+    validar(datos);
+    const l = usuarios();
+    if (l.some(u => u.usuario === norm(datos.usuario))) throw new Error('Ya existe un usuario con ese nombre o correo');
+    const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const u = { id: nuevoId(), nombre: datos.nombre.trim(), usuario: norm(datos.usuario), rol: datos.rol, sal, hash: await derivar(datos.clave, sal), creado: Date.now() };
+    l.push(u); guardar(l); return u;
+  }
+  async function cambiarClave(id, clave) {
+    if (String(clave || '').length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres');
+    const l = usuarios(), u = l.find(x => x.id === id); if (!u) throw new Error('Usuario no encontrado');
+    u.sal = hex(crypto.getRandomValues(new Uint8Array(16))); u.hash = await derivar(clave, u.sal); guardar(l);
+  }
+  function sesion() {
+    let s = null; try { s = JSON.parse(sessionStorage.getItem(CLAVE_S) || 'null'); } catch (e) { s = null; }
+    if (!s) return null;
+    const u = usuarios().find(x => x.id === s.id && x.hash === s.h);
+    return u ? { id: u.id, nombre: u.nombre, usuario: u.usuario, rol: u.rol } : null;
+  }
+  const esAdmin = () => sesion()?.rol === 'admin';
+  function salir() { sessionStorage.removeItem(CLAVE_S); location.reload(); }
+  function abrirSesion(u) { sessionStorage.setItem(CLAVE_S, JSON.stringify({ id: u.id, h: u.hash })); }
+
+  function cargarRespaldo(archivo) {
+    return archivo.text().then(t => {
+      const j = JSON.parse(t);
+      if (j.app !== 'fiesta-anual' || !j.cfg) throw new Error('El archivo no es un respaldo de esta página');
+      if (!Array.isArray(j.usuarios) || !j.usuarios.length) throw new Error('Ese respaldo no trae usuarios: crea el administrador aquí');
+      LS.set('fiesta.config', j.cfg); guardar(j.usuarios);
+      if (j.datos && j.cfg.codigo) LS.set('fiesta.datos.' + j.cfg.codigo, j.datos);
+    });
+  }
+
   function entrar(continuar) {
-    const guardado = localStorage.getItem(CLAVE);
-    if (guardado && sessionStorage.getItem('fiesta.admin') === guardado) { continuar(); return; }
+    localStorage.removeItem('fiesta.pin'); // el PIN de la versión anterior ya no se usa
+    if (sesion()) { continuar(); return; }
     document.body.classList.add('movil'); prepararMovil('sheraton');
-    const crear = !guardado, e = $('#escena');
+    const e = $('#escena'), primera = !usuarios().some(u => u.rol === 'admin');
+    const terminar = (u) => { abrirSesion(u); document.body.classList.remove('movil'); e.innerHTML = ''; $('.mv-logo')?.remove(); continuar(); };
+    if (primera) {
+      e.innerHTML = `<div class="mv">
+        <div class="ev">Administración de la fiesta</div>
+        <h1 class="titulo">Primer ingreso</h1>
+        <p>En esta computadora todavía no hay usuarios. Crea el usuario <b>Administrador</b>; después podrás crear los demás usuarios desde ⚙️ → Usuarios.</p>
+        <form class="tarj" id="fAcc" autocomplete="off">
+          <label for="aNom">Tu nombre</label><input id="aNom" maxlength="60" required>
+          <label for="aUsu">Usuario o correo</label><input id="aUsu" maxlength="60" required autocapitalize="none" autocomplete="username">
+          <label for="aCla">Contraseña (mínimo 6 caracteres)</label><input id="aCla" type="password" required autocomplete="new-password">
+          <label for="aCla2">Repite la contraseña</label><input id="aCla2" type="password" required autocomplete="new-password">
+          <button class="btn">Crear administrador y entrar</button>
+        </form>
+        <p>¿Ya tienes la fiesta preparada en otra computadora?</p>
+        <label class="btn sec" style="cursor:pointer">📂 Cargar respaldo<input type="file" accept=".json,application/json" id="aResp" hidden></label></div>`;
+      $('#fAcc').onsubmit = async ev => {
+        ev.preventDefault();
+        if ($('#aCla').value !== $('#aCla2').value) { aviso('Las dos contraseñas no coinciden', true); return; }
+        try { terminar(await crearUsuario({ nombre: $('#aNom').value, usuario: $('#aUsu').value, clave: $('#aCla').value, rol: 'admin' })); }
+        catch (er) { aviso(er.message, true); }
+      };
+      $('#aResp').onchange = async ev => {
+        const a = ev.target.files[0]; if (!a) return;
+        try { await cargarRespaldo(a); aviso('Respaldo cargado ✔ Ahora ingresa con tu usuario.'); setTimeout(() => location.reload(), 1200); }
+        catch (er) { aviso(er.message, true, 6000); }
+      };
+      setTimeout(() => $('#aNom')?.focus(), 50);
+      return;
+    }
     e.innerHTML = `<div class="mv">
-      <div class="ev">Hotel Sheraton Quito</div><div class="grande">🔒</div>
-      <h1 class="titulo">Administración de la fiesta</h1>
-      <p>${crear ? 'Es la primera vez en esta computadora. Crea un PIN de 4 a 8 números para proteger la configuración.' : 'Ingresa tu PIN para continuar.'}</p>
-      <form class="tarj" id="fPin">
-        <label for="inPin">${crear ? 'Nuevo PIN' : 'PIN'}</label>
-        <input id="inPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required>
-        ${crear ? '<label for="inPin2">Repite el PIN</label><input id="inPin2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required>' : ''}
-        <button class="btn">${crear ? 'Crear PIN y entrar' : 'Entrar'}</button>
+      <div class="ev">Administración de la fiesta</div>
+      <h1 class="titulo">Ingresar</h1>
+      <form class="tarj" id="fAcc">
+        <label for="aUsu">Usuario o correo</label><input id="aUsu" maxlength="60" required autocapitalize="none" autocomplete="username">
+        <label for="aCla">Contraseña</label><input id="aCla" type="password" required autocomplete="current-password">
+        <button class="btn" id="bIn">Entrar</button>
       </form>
-      ${crear ? '' : '<button class="enlace" id="bOlvide">Olvidé mi PIN</button>'}</div>`;
-    setTimeout(() => $('#inPin')?.focus(), 50);
-    $('#fPin').onsubmit = async ev => {
+      <button class="enlace" id="bOlvide">Olvidé mi contraseña</button></div>`;
+    setTimeout(() => $('#aUsu')?.focus(), 50);
+    $('#fAcc').onsubmit = async ev => {
       ev.preventDefault();
-      const pin = $('#inPin').value.trim();
-      if (!pinValido(pin)) { aviso('El PIN debe tener de 4 a 8 números', true); return; }
-      if (crear) {
-        if (pin !== $('#inPin2').value.trim()) { aviso('Los dos PIN no coinciden', true); return; }
-        localStorage.setItem(CLAVE, await huella(pin));
-      } else if (await huella(pin) !== guardado) {
-        $('#inPin').value = ''; await new Promise(r => setTimeout(r, 1200)); aviso('PIN incorrecto', true); return;
-      }
-      sessionStorage.setItem('fiesta.admin', localStorage.getItem(CLAVE));
-      document.body.classList.remove('movil'); e.innerHTML = ''; $('.mv-logo')?.remove();
-      continuar();
+      const b = $('#bIn'); b.disabled = true; b.textContent = 'Verificando…';
+      const u = usuarios().find(x => x.usuario === norm($('#aUsu').value));
+      const ok = u && await derivar($('#aCla').value, u.sal) === u.hash;
+      if (ok) { terminar(u); return; }
+      await new Promise(r => setTimeout(r, 1200));
+      b.disabled = false; b.textContent = 'Entrar'; $('#aCla').value = '';
+      aviso('Usuario o contraseña incorrectos', true);
     };
-    const o = $('#bOlvide');
-    if (o) o.onclick = () => {
-      if (!confirm('Para crear un PIN nuevo se borrará toda la configuración de la fiesta guardada en esta computadora (textos, nominaciones, fotos, lista del Excel). ¿Continuar?')) return;
+    $('#bOlvide').onclick = () => {
+      if (!confirm('Pide a un Administrador que te asigne una contraseña nueva (⚙️ → Usuarios).\n\nSi nadie puede entrar, ¿quieres BORRAR toda la fiesta guardada en esta computadora (configuración, usuarios, nominaciones, fotos) para empezar de cero?')) return;
+      if (!confirm('¿Seguro? Esto no se puede deshacer.')) return;
       Object.keys(localStorage).filter(k => k.startsWith('fiesta.') && k !== 'fiesta.dev').forEach(k => localStorage.removeItem(k));
       sessionStorage.clear(); location.reload();
     };
   }
-  async function cambiar() {
-    const a = prompt('Nuevo PIN (de 4 a 8 números):'); if (a == null) return;
-    if (!pinValido(a.trim())) { aviso('El PIN debe tener de 4 a 8 números', true); return; }
-    const b = prompt('Repite el nuevo PIN:'); if (b == null) return;
-    if (a.trim() !== b.trim()) { aviso('Los dos PIN no coinciden', true); return; }
-    const h = await huella(a.trim()); localStorage.setItem(CLAVE, h); sessionStorage.setItem('fiesta.admin', h);
-    aviso('PIN cambiado ✔');
-  }
-  return { entrar, cambiar };
+  return { entrar, sesion, esAdmin, salir, usuarios, guardar, crearUsuario, cambiarClave, ROLES };
 })();
 
 /* Dirección pública sin parámetros: no muestra nada de administración */
@@ -567,7 +627,7 @@ const Pantalla = (() => {
         <div class="rl-panel">
           <h1 class="titulo rl-titulo">${esc(rc.titulo)}</h1>
           <div class="modo">${textoModo(rc)}</div>
-          <div class="premio">🎁 <input id="inPremio" value="${esc(rc.premio)}" placeholder="Escribe el premio…" aria-label="Premio"></div>
+          <div class="premio">🎁 <input id="inPremio" value="${esc(rc.premio)}" placeholder="Escribe el premio…" aria-label="Premio" ${Acceso.esAdmin() ? '' : 'readonly'}></div>
           <div class="actual" id="rlActual">${r.terminado ? '🏆 ' + esc(r.giros[r.giros.length - 1].nombre) : '&nbsp;'}</div>
           <div class="pasos">${pasos.join('')}</div>
           <div class="rl-info">👥 ${parts.length} participante${parts.length === 1 ? '' : 's'} en la ruleta</div>
@@ -757,9 +817,11 @@ const Pantalla = (() => {
     else if (acc === 'otroPremio') otroPremio(b.dataset.clave);
     else if (acc === 'revelar') revelar(b.dataset.id);
     else if (acc === 'desempatar') desempatar(b.dataset.id);
+    else if (acc === 'reabrir' && !Acceso.esAdmin()) aviso('Solo un Administrador puede volver a abrir la votación', true);
     else if (acc === 'reabrir') { if (confirm('¿Volver a abrir la votación? Se borra el resultado y se siguen contando los votos.')) { delete datos.resultados[b.dataset.id]; guardarDatos(); renderNom(b.dataset.id); } }
     else if (acc === 'cerrarCapa') cerrarCapa();
     else if (acc === 'config') abrirConfig(b.dataset.tab);
+    else if (acc === 'salir') { if (confirm('¿Cerrar la sesión?')) Acceso.salir(); }
     else if (acc === 'menu') alternarMenu();
     else if (acc === 'ir') { alternarMenu(false); ir(b.dataset.p); }
     else if (acc === 'musica') alternarMusica();
@@ -818,7 +880,9 @@ const Pantalla = (() => {
       <button data-acc="siguiente" title="Pantalla siguiente (→)">▶</button>
       <button data-acc="musica" id="bMusica" title="Música (M)">🔇</button>
       <button data-acc="completa" title="Pantalla completa (F)">⛶</button>
-      <button data-acc="config" title="Configuración (C)">⚙️</button>`;
+      ${Acceso.esAdmin() ? '<button data-acc="config" title="Configuración (C)">⚙️</button>' : ''}
+      <span class="estado" title="${esc(Acceso.ROLES[Acceso.sesion()?.rol] || '')}">👤 ${esc(Acceso.sesion()?.nombre || '')}</span>
+      <button data-acc="salir" title="Cerrar sesión">🚪</button>`;
     document.body.append(d);
     let t = null;
     const mostrar = () => {
@@ -847,10 +911,11 @@ const Pantalla = (() => {
   const PESTANAS = [
     ['general', '🏠 General'], ['tema', '🎨 Temática'], ['musica', '🎵 Música'], ['ruleta1', '🎡 Ruleta 1 · Registrados'],
     ['ruleta2', '🎡 Ruleta 2 · Excel'], ['nominaciones', '🏆 Nominaciones'], ['registrados', '👥 Registrados'],
-    ['conexion', '📶 Conexión'], ['respaldo', '💾 Respaldo']
+    ['conexion', '📶 Conexión'], ['usuarios', '🔐 Usuarios'], ['respaldo', '💾 Respaldo']
   ];
   let pestana = 'general';
   function abrirConfig(tab) {
+    if (!Acceso.esAdmin()) { aviso('Solo un Administrador puede abrir la configuración', true); return; }
     cerrarConfig(); alternarMenu(false);
     if (tab) pestana = tab;
     const d = document.createElement('div'); d.className = 'cfg';
@@ -896,7 +961,7 @@ const Pantalla = (() => {
     const c = $('#cfgCont'); if (!c) return;
     const f = {
       general: tabGeneral, tema: tabTema, musica: tabMusica, ruleta1: () => tabRuleta('ruleta1'), ruleta2: () => tabRuleta('ruleta2'),
-      nominaciones: tabNominaciones, registrados: tabRegistrados, conexion: tabConexion, respaldo: tabRespaldo
+      nominaciones: tabNominaciones, registrados: tabRegistrados, conexion: tabConexion, usuarios: tabUsuarios, respaldo: tabRespaldo
     }[pestana];
     c.onclick = c.oninput = c.onchange = null;
     c.innerHTML = ''; f(c); c.scrollTop = 0;
@@ -1144,20 +1209,72 @@ const Pantalla = (() => {
     };
   }
 
+  function tabUsuarios(c) {
+    const yo = Acceso.sesion(), lista = Acceso.usuarios(), admins = lista.filter(u => u.rol === 'admin').length;
+    c.innerHTML = `<h3>Usuarios</h3>
+      <p class="ayuda"><b>Administrador:</b> puede cambiar toda la configuración y crear usuarios.<br>
+      <b>Operador:</b> solo maneja la fiesta (avanzar pantallas, girar las ruletas, revelar ganadores, música). No puede abrir ⚙️ ni cambiar nada.<br>
+      Las contraseñas se guardan cifradas en esta computadora. Para llevar los usuarios a otra computadora usa 💾 Respaldo.</p>
+      <div class="lista-reg">${lista.map(u => `<div data-uid="${u.id}">
+          <span>${u.rol === 'admin' ? '🛡️' : '🎛️'} <b>${esc(u.nombre)}</b> <small>${esc(u.usuario)} · ${Acceso.ROLES[u.rol]}${u.id === yo.id ? ' · (tú)' : ''}</small></span>
+          <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+            <button class="bt peq" data-u="clave">🔑 Contraseña</button>
+            ${u.id === yo.id ? '' : `<button class="bt peq" data-u="rol">${u.rol === 'admin' ? 'Hacer Operador' : 'Hacer Administrador'}</button><button class="bt peq rojo" data-u="borrar">Eliminar</button>`}
+          </span></div>`).join('')}</div>
+      <h3 style="margin-top:24px">Nuevo usuario</h3>
+      <div class="fila">
+        <div class="campo"><label>Nombre</label><input type="text" id="uNom" maxlength="60" placeholder="Ej.: María Pérez"></div>
+        <div class="campo"><label>Usuario o correo</label><input type="text" id="uUsu" maxlength="60" autocapitalize="none" placeholder="Ej.: maria.perez@sheratonquito.com"></div>
+      </div>
+      <div class="fila">
+        <div class="campo"><label>Tipo de usuario</label><select id="uRol"><option value="operador">Operador (solo maneja la fiesta)</option><option value="admin">Administrador (puede cambiar todo)</option></select></div>
+        <div class="campo"><label>Contraseña (mínimo 6)</label><input type="password" id="uCla" autocomplete="new-password"></div>
+      </div>
+      <button class="bt oro" id="bCrearU">＋ Crear usuario</button>`;
+    $('#bCrearU', c).onclick = async () => {
+      try {
+        await Acceso.crearUsuario({ nombre: $('#uNom').value, usuario: $('#uUsu').value, clave: $('#uCla').value, rol: $('#uRol').value });
+        aviso('Usuario creado ✔'); tabUsuarios(c);
+      } catch (er) { aviso(er.message, true); }
+    };
+    c.onclick = async e => {
+      const b = e.target.closest('[data-u]'); if (!b) return;
+      const id = b.closest('[data-uid]').dataset.uid, l = Acceso.usuarios(), u = l.find(x => x.id === id); if (!u) return;
+      if (b.dataset.u === 'clave') {
+        const fila = b.closest('[data-uid]');
+        if ($('.cambio-clave', fila)) return;
+        const f = document.createElement('div'); f.className = 'cambio-clave'; f.style.cssText = 'border:0;padding:6px 0 0;gap:8px;justify-content:flex-start';
+        f.innerHTML = '<input class="txt" type="password" placeholder="Nueva contraseña (mínimo 6)" autocomplete="new-password" style="max-width:260px"><button class="bt oro peq">Guardar</button>';
+        fila.style.flexWrap = 'wrap'; fila.append(f); $('input', f).focus();
+        $('button', f).onclick = async () => {
+          try { await Acceso.cambiarClave(id, $('input', f).value); aviso('Contraseña cambiada ✔'); if (id === yo.id) { const n = Acceso.usuarios().find(x => x.id === id); sessionStorage.setItem('fiesta.sesion', JSON.stringify({ id, h: n.hash })); } tabUsuarios(c); }
+          catch (er) { aviso(er.message, true); }
+        };
+        return;
+      }
+      if (b.dataset.u === 'rol') {
+        if (u.rol === 'admin' && admins <= 1) { aviso('Debe quedar al menos un Administrador', true); return; }
+        u.rol = u.rol === 'admin' ? 'operador' : 'admin';
+      }
+      if (b.dataset.u === 'borrar') {
+        if (u.rol === 'admin' && admins <= 1) { aviso('Debe quedar al menos un Administrador', true); return; }
+        if (!confirm(`¿Eliminar al usuario ${u.nombre}?`)) return;
+        l.splice(l.indexOf(u), 1);
+      }
+      Acceso.guardar(l); tabUsuarios(c);
+    };
+  }
+
   function tabRespaldo(c) {
     c.innerHTML = `<h3>Respaldo</h3>
       <p class="ayuda">La configuración se guarda en <b>este navegador</b>. Si vas a proyectar desde otra computadora, descarga el respaldo aquí y cárgalo allá.
       (La canción MP3 propia no va en el respaldo: vuelve a subirla en la otra computadora.)</p>
       <div class="acciones"><button class="bt oro" id="bExp">⬇ Descargar respaldo</button>
         <label class="bt">⬆ Cargar respaldo<input type="file" accept=".json,application/json" id="fImp" hidden></label></div>
-      <h3 style="margin-top:22px">PIN de administración</h3>
-      <p class="ayuda">El PIN protege esta configuración en esta computadora. La pantalla de la fiesta se abre en la dirección que termina en <code>/fiesta/admin/</code>.</p>
-      <button class="bt" id="bPin">🔒 Cambiar PIN</button>
       <h3 style="margin-top:22px">Restablecer</h3>
       <p class="ayuda">Vuelve todo a como venía de fábrica (temática, textos, nominaciones…).</p>
       <button class="bt rojo" id="bReset">Restablecer todo</button>`;
-    $('#bPin', c).onclick = () => Acceso.cambiar();
-    $('#bExp', c).onclick = () => descargar('fiesta-respaldo.json', JSON.stringify({ app: 'fiesta-anual', version: 1, cfg, datos }, null, 1), 'application/json');
+    $('#bExp', c).onclick = () => descargar('fiesta-respaldo.json', JSON.stringify({ app: 'fiesta-anual', version: 2, cfg, datos, usuarios: Acceso.usuarios() }, null, 1), 'application/json');
     $('#fImp', c).onchange = async e => {
       const a = e.target.files[0]; if (!a) return;
       try {
@@ -1165,6 +1282,10 @@ const Pantalla = (() => {
         if (j.app !== 'fiesta-anual' || !j.cfg) throw new Error('El archivo no es un respaldo de esta página');
         cfg = fusionar(base(), j.cfg); guardarCfg();
         if (j.datos) LS.set('fiesta.datos.' + cfg.codigo, j.datos);
+        if (Array.isArray(j.usuarios) && j.usuarios.some(u => u.rol === 'admin')) {
+          Acceso.guardar(j.usuarios);
+          if (!Acceso.sesion()) { aviso('Respaldo cargado ✔ Ingresa con un usuario del respaldo.'); setTimeout(() => location.reload(), 1500); return; }
+        }
         datos = cargarDatos(); Object.keys(rondas).forEach(k => delete rondas[k]);
         aplicarTema(cfg.tema); conectar(); aviso('Respaldo cargado ✔'); pintarPestana();
       } catch (er) { aviso(er.message, true); }
