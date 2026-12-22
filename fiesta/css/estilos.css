@@ -252,3 +252,21 @@ body.neon .capa .nombre { text-shadow: 0 0 10px var(--acento), 0 0 30px var(--ac
   .rueda-caja { width: min(80vw, 60vh); height: min(80vw, 60vh); margin: 0 auto; }
   .nom-cuerpo { grid-template-columns: 1fr; }
 }
+
+/* ---------- portada ---------- */
+.portada { position: relative; height: 100%; min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.2vh; }
+.pt-halo { position: absolute; top: 50%; left: 50%; width: 62vmin; height: 62vmin; transform: translate(-50%, -62%); pointer-events: none; }
+.pt-halo i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 20%, var(--acento) 25%, transparent 30% 70%, var(--acento2) 75%, transparent 80%); -webkit-mask: radial-gradient(circle, transparent 64%, #000 65%, #000 66.5%, transparent 67.5%); mask: radial-gradient(circle, transparent 64%, #000 65%, #000 66.5%, transparent 67.5%); animation: girarHalo 9s linear infinite; opacity: .85; }
+.pt-halo i + i { inset: 7%; animation-duration: 14s; animation-direction: reverse; opacity: .5; }
+@keyframes girarHalo { to { transform: rotate(360deg); } }
+.pt-logo { position: relative; width: 34vmin; max-width: 60vw; object-fit: contain; filter: drop-shadow(0 0 2.5vmin rgba(201,169,110,.45)); animation: ptEntrar 1.6s cubic-bezier(.2,.8,.2,1) both, ptRespirar 4.5s ease-in-out 1.6s infinite; }
+.pt-emoji { font-size: 22vmin; line-height: 1; }
+.pt-sub { position: relative; margin-top: 3vh; font-weight: 700; letter-spacing: .5em; text-transform: uppercase; color: var(--acento); font-size: clamp(14px, 2.4vmin, 30px); animation: ptSubir 1.2s ease-out .9s both; }
+.pt-titulo { position: relative; margin: 0; font-size: clamp(40px, 10vmin, 150px); line-height: 1.05;
+  background: linear-gradient(100deg, var(--fg) 0%, var(--fg) 40%, var(--acento2) 50%, var(--fg) 60%, var(--fg) 100%); background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: ptSubir 1.2s ease-out 1.3s both, ptBrillo 5s linear 2.5s infinite; }
+@keyframes ptEntrar { from { opacity: 0; transform: scale(.55); filter: blur(14px); } to { opacity: 1; transform: none; } }
+@keyframes ptRespirar { 0%,100% { transform: scale(1); filter: drop-shadow(0 0 2.5vmin rgba(201,169,110,.35)); } 50% { transform: scale(1.04); filter: drop-shadow(0 0 5vmin rgba(227,204,156,.75)); } }
+@keyframes ptSubir { from { opacity: 0; transform: translateY(4vh); letter-spacing: .1em; } }
+@keyframes ptBrillo { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { .pt-halo i, .pt-logo, .pt-titulo { animation: none !important; } }
