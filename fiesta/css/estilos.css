@@ -230,6 +230,7 @@ body.neon .capa .nombre { text-shadow: 0 0 10px var(--acento), 0 0 30px var(--ac
 .logo-prev { max-height: 70px; max-width: 220px; background: repeating-conic-gradient(#333 0 25%, #222 0 50%) 0 0/16px 16px; border-radius: 8px; padding: 6px; }
 
 /* ---------- páginas del celular ---------- */
+.mv-logo { position: relative; z-index: 2; display: block; width: 150px; max-width: 45vw; margin: 6vh auto -2vh; filter: drop-shadow(0 4px 12px rgba(0,0,0,.35)); }
 .mv { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; text-align: center; }
 .mv .ev { letter-spacing: .25em; text-transform: uppercase; color: var(--acento); font-weight: 700; font-size: 13px; margin-top: 4vh; }
 .mv h1 { font-size: 40px; }
