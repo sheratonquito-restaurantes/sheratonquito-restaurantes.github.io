@@ -501,7 +501,7 @@ const Pantalla = (() => {
 
   /* ---------- flujo de pantallas ---------- */
   function flujo() {
-    const f = ['bienvenida'];
+    const f = ['portada', 'bienvenida'];
     if (cfg.flujo.ruleta1) f.push('ruleta1');
     if (cfg.flujo.ruleta2) f.push('ruleta2');
     if (cfg.flujo.nominaciones) cfg.nominaciones.forEach(n => f.push('nom:' + n.id));
@@ -509,6 +509,7 @@ const Pantalla = (() => {
     return f;
   }
   function nombrePantalla(p) {
+    if (p === 'portada') return '✨ Portada (logo)';
     if (p === 'bienvenida') return '🏠 Bienvenida y registro';
     if (p === 'ruleta1') return '🎡 ' + cfg.ruleta1.titulo;
     if (p === 'ruleta2') return '🎡 ' + cfg.ruleta2.titulo;
@@ -518,7 +519,7 @@ const Pantalla = (() => {
   function ir(p) {
     if (girando || revelando) return;
     cerrarCapa();
-    if (!flujo().includes(p)) p = 'bienvenida';
+    if (!flujo().includes(p)) p = 'portada';
     pantalla = p; localStorage.setItem('fiesta.pantalla', p);
     render();
   }
@@ -527,13 +528,30 @@ const Pantalla = (() => {
   function render() {
     const e = escena(); e.style.animation = 'none'; void e.offsetWidth; e.style.animation = 'aparecer .5s ease-out';
     if (rueda) { rueda.ro.disconnect(); rueda = null; }
-    if (pantalla === 'bienvenida') renderBienvenida();
+    if (pantalla === 'portada') renderPortada();
+    else if (pantalla === 'bienvenida') renderBienvenida();
     else if (pantalla === 'ruleta1' || pantalla === 'ruleta2') renderRuleta(pantalla);
     else if (pantalla.startsWith('nom:')) renderNom(pantalla.slice(4));
     else renderFin();
   }
   let tRender = null;
   const renderLuego = () => { clearTimeout(tRender); tRender = setTimeout(() => { if (!girando && !revelando) render(); }, 350); };
+
+  /* ---------- 0) Portada: solo el logo y el nombre de la fiesta ---------- */
+  let tPortada = null;
+  function renderPortada() {
+    clearInterval(tPortada);
+    const logo = logoActual();
+    escena().innerHTML = `
+      <section class="portada">
+        <div class="pt-halo"><i></i><i></i></div>
+        ${logo ? `<img class="pt-logo" src="${logo}" alt="Sheraton Quito Hotel">` : `<div class="pt-logo pt-emoji">${temaActual.emoji || '✨'}</div>`}
+        <div class="pt-sub">${esc(cfg.subtitulo)}</div>
+        <h1 class="titulo pt-titulo">${esc(cfg.evento)}</h1>
+      </section>`;
+    setTimeout(() => { if (pantalla === 'portada') festejar(); }, 900);
+    tPortada = setInterval(() => { if (pantalla !== 'portada') { clearInterval(tPortada); return; } if (!document.hidden) festejar(); }, 9000);
+  }
 
   /* ---------- 1) Bienvenida ---------- */
   function renderBienvenida() {
@@ -834,6 +852,8 @@ const Pantalla = (() => {
       const r = ronda(pantalla); if (!r.terminado) girar(pantalla);
     } else if (pantalla.startsWith('nom:')) {
       const id = pantalla.slice(4); if (!datos.resultados[id]) revelar(id);
+    } else if (pantalla === 'portada') {
+      Musica.fanfarria(); mover(1);
     } else if (pantalla === 'bienvenida') {
       if (listaRegs().length >= cfg.capacidad) mover(1);
     }
@@ -1309,8 +1329,8 @@ const Pantalla = (() => {
     try { const blob = await IDB.leer('musica'); if (blob) Musica.ponerArchivo(blob); } catch (e) { /* sin IndexedDB */ }
     crearDock(); teclado(); conectar();
     document.addEventListener('pointerdown', e => { if (!e.target.closest('#bMusica, .cfg')) { Musica.desbloquear(); arrancarMusicaSiToca(); } });
-    pantalla = localStorage.getItem('fiesta.pantalla') || 'bienvenida';
-    if (!flujo().includes(pantalla)) pantalla = 'bienvenida';
+    pantalla = localStorage.getItem('fiesta.pantalla') || 'portada';
+    if (!flujo().includes(pantalla)) pantalla = 'portada';
     render();
     window.addEventListener('resize', () => { if (rueda) rueda.dibujar(); });
     window.addEventListener('storage', e => { if (e.key === CLAVE_CFG) { cfg = fusionar(base(), LS.get(CLAVE_CFG, null)); aplicarTema(cfg.tema); renderLuego(); } });
