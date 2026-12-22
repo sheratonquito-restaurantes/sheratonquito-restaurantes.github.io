@@ -49,13 +49,15 @@ Los QR de la pantalla llevan a la dirección pública, nunca a la de administrac
 - La **primera vez** que se abre `/fiesta/admin/` en una computadora, se crea el usuario **Administrador** (nombre, usuario o correo, contraseña).
 - Después, en **⚙️ → 🔐 Usuarios**, el Administrador crea a los demás y les asigna la contraseña:
   - **Administrador:** puede cambiar toda la configuración y crear usuarios.
-  - **Operador:** solo maneja la fiesta (avanzar pantallas, girar, revelar ganadores, música). No ve ⚙️ ni puede cambiar nada.
+  - **Operador:** prepara y maneja la fiesta: en ⚙️ ve General, Temática, Música, Ruletas, Nominaciones y Registrados. **No ve** Conexión, Usuarios ni Respaldo.
 - Las contraseñas se guardan **cifradas** en esa computadora. Para llevar la fiesta y los usuarios a otra computadora: **💾 Respaldo → Descargar** y, en la otra, **Cargar respaldo** (también se puede desde la pantalla de primer ingreso).
 - Para salir: botón **🚪** en la barra de abajo.
 
 ## 3. Preparar la fiesta (en la computadora que va al proyector)
 
 Abre la dirección de **administración**, ingresa con tu usuario y mueve el mouse: abajo a la derecha aparecen los controles. Pulsa **⚙️** (o la tecla **C**).
+
+La primera pantalla es la **portada**: el logo del hotel al centro con el nombre de la fiesta, brillos, confeti y música (la música empieza al primer clic o tecla). Con **espacio** o **▶** se pasa a la pantalla del QR.
 
 | Pestaña | Qué se configura |
 |---|---|
