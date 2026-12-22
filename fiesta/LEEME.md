@@ -50,8 +50,44 @@ Los QR de la pantalla llevan a la dirección pública, nunca a la de administrac
 - Después, en **⚙️ → 🔐 Usuarios**, el Administrador crea a los demás y les asigna la contraseña:
   - **Administrador:** puede cambiar toda la configuración y crear usuarios.
   - **Operador:** prepara y maneja la fiesta: en ⚙️ ve General, Temática, Música, Ruletas, Nominaciones y Registrados. **No ve** Conexión, Usuarios ni Respaldo.
-- Las contraseñas se guardan **cifradas** en esa computadora. Para llevar la fiesta y los usuarios a otra computadora: **💾 Respaldo → Descargar** y, en la otra, **Cargar respaldo** (también se puede desde la pantalla de primer ingreso).
+- Las contraseñas se guardan **cifradas**. Con la **nube** conectada (ver abajo), los usuarios son los mismos en todas las computadoras.
 - Para salir: botón **🚪** en la barra de abajo.
+
+### ☁️ Guardado en la nube (todas las computadoras ven lo mismo)
+
+Sin la nube, cada computadora guarda su fiesta solo en su navegador. Con la nube, la configuración, las fotos, la lista del Excel, los usuarios, los registros y los votos se guardan en una base de datos gratuita de Google (Firebase), **cifrados** con una "clave de la nube" que solo conocen ustedes.
+
+**A) Crear la base de datos (una sola vez, la hace el Administrador)**
+
+1. Entra a <https://console.firebase.google.com> con una cuenta de Google del hotel → **Crear un proyecto** (por ejemplo `fiesta-sheraton`). Google Analytics no hace falta.
+2. En el menú izquierdo: **Compilación → Realtime Database → Crear base de datos** → ubicación **Estados Unidos** → **Comenzar en modo bloqueado**.
+3. Pestaña **Reglas**: borra lo que hay, pega esto y pulsa **Publicar**:
+
+   ```json
+   {
+     "rules": {
+       ".read": false,
+       ".write": false,
+       "nube":   { "$espacio": { ".read": true, ".write": true } },
+       "fiesta": { "$codigo":  { ".read": true, ".write": true } }
+     }
+   }
+   ```
+
+4. Copia la dirección que aparece arriba en la pestaña **Datos** (termina en `firebaseio.com` o `firebasedatabase.app`).
+5. Inventa una **clave de la nube** larga (mínimo 10 caracteres, por ejemplo una frase). Guárdala bien: sin ella no se pueden leer los datos.
+
+**B) Subir la fiesta que ya está preparada**
+
+En la computadora donde se preparó todo, entrando como Administrador: **⚙️ → 📶 Conexión → ☁️ Guardado en la nube** → pega la dirección y la clave → **Conectar** → **⬆ Subir lo de esta computadora**.
+
+**C) Conectar las demás computadoras (la tuya, la del proyector)**
+
+En la pantalla de ingreso de `/fiesta/admin/`: **☁️ Conectar esta computadora a la nube** → la misma dirección y clave → **⬇ Usar la de la nube**. Si esa computadora tenía algo guardado, antes se descarga una copia de respaldo. Luego se ingresa con los usuarios de la nube.
+
+En la barra de abajo, **☁️ Guardado** indica que todo está en la nube; **☁️ Sin nube** indica que falta internet: lo de esa computadora se sube solo al volver la conexión.
+
+> La música propia (MP3) no viaja por la nube: se sube en cada computadora (⚙️ → Música).
 
 ## 3. Preparar la fiesta (en la computadora que va al proyector)
 
@@ -140,12 +176,13 @@ Si prefieren un servicio propio del hotel, pueden usar **Firebase** (gratis):
 
 ```
 index.html          → la página pública (registro y voto)
-admin/index.html    → administración y pantalla del proyector (con PIN)
+admin/index.html    → administración y pantalla del proyector (con usuario y contraseña)
 css/estilos.css     → diseño y temáticas
 js/app.js           → pantallas, ruletas, nominaciones y configuración
 js/temas.js         → las 12 temáticas (colores, adornos, música)
 js/musica.js        → música generada y efectos de sonido
 js/conexion.js      → conexión en vivo con los celulares
+js/nube.js          → guardado en la nube (Firebase), cifrado
 js/excel.js         → lectura del Excel / CSV
 ejemplo-lista.xlsx  → ejemplo de lista para la Ruleta 2
 ```
