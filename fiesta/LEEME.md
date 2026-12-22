@@ -39,7 +39,7 @@ Hay 12 temáticas. La principal es **Sheraton Quito**, con los colores oficiales
 
 | Dirección | Para qué |
 |---|---|
-| `https://sheratonquito-restaurantes.github.io/fiesta/admin/` | **Administración y pantalla del proyector.** Pide **usuario (o correo) y contraseña**. Solo para quien organiza. |
+| `https://sheratonquito-restaurantes.github.io/fiesta/admin/` | **Administración y pantalla del proyector.** Al abrir muestra solo la portada (logo y nombre de la fiesta). Para entrar: botón discreto **🔒 Ingresar** abajo a la derecha → **usuario (o correo) y contraseña**. |
 | `https://sheratonquito-restaurantes.github.io/fiesta/` | Pública. Si alguien la abre, solo ve un mensaje para escanear el QR. No tiene controles. |
 
 Los QR de la pantalla llevan a la dirección pública, nunca a la de administración.
