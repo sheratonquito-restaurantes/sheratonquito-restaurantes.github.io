@@ -2,6 +2,16 @@
 'use strict';
 
 const TEMAS = {
+  sheraton: {
+    nombre: 'Sheraton Quito', emoji: '✨', desc: 'Identidad del hotel: negro, beige y dorado',
+    fuenteTitulo: "'Playfair Display', Georgia, serif",
+    fondo: 'repeating-conic-gradient(from 0deg at 50% 50%, rgba(201,169,110,.045) 0deg 4deg, transparent 4deg 15deg), radial-gradient(ellipse at 50% 30%, #2a241c 0%, #141210 55%, #0b0a09 100%)',
+    fg: '#ede8e2', suave: '#b9b1a5', acento: '#c9a96e', acento2: '#e3cc9c',
+    tarjeta: 'rgba(237,232,226,.06)', borde: 'rgba(201,169,110,.45)',
+    deco: ['✨', '🥂', '⭐', '✨', '🍾'], decoModo: 'subir', adorno: 'brillos',
+    rueda: ['#111111', '#c9a96e', '#2a241c', '#ede8e2', '#1b1916', '#e3cc9c'],
+    musica: 'lounge'
+  },
   gala: {
     nombre: 'Gala Sheraton', emoji: '🥂', desc: 'Elegante, azul noche y dorado',
     fuenteTitulo: "'Playfair Display', Georgia, serif",

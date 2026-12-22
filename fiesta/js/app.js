@@ -17,6 +17,8 @@ const capitalizar = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase
   .replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase())
   .replace(/\s(De|Del|La|Las|Los|Y)(?=\s)/g, m => m.toLowerCase());
 const Q = new URLSearchParams(location.search);
+/* Logos oficiales del hotel: ya están publicados en el sitio del catálogo (misma página web) */
+const LOGO_HOTEL = { blanco: '../assets/logos/sheraton-blanco.png', negro: '../assets/logos/sheraton-negro.png' };
 
 const LS = {
   get(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } },
@@ -287,7 +289,7 @@ const Acceso = (() => {
   function entrar(continuar) {
     const guardado = localStorage.getItem(CLAVE);
     if (guardado && sessionStorage.getItem('fiesta.admin') === guardado) { continuar(); return; }
-    document.body.classList.add('movil'); aplicarTema('gala');
+    document.body.classList.add('movil'); prepararMovil('sheraton');
     const crear = !guardado, e = $('#escena');
     e.innerHTML = `<div class="mv">
       <div class="ev">Hotel Sheraton Quito</div><div class="grande">🔒</div>
@@ -312,7 +314,7 @@ const Acceso = (() => {
         $('#inPin').value = ''; await new Promise(r => setTimeout(r, 1200)); aviso('PIN incorrecto', true); return;
       }
       sessionStorage.setItem('fiesta.admin', localStorage.getItem(CLAVE));
-      document.body.classList.remove('movil'); e.innerHTML = '';
+      document.body.classList.remove('movil'); e.innerHTML = ''; $('.mv-logo')?.remove();
       continuar();
     };
     const o = $('#bOlvide');
@@ -335,7 +337,7 @@ const Acceso = (() => {
 
 /* Dirección pública sin parámetros: no muestra nada de administración */
 function paginaPublica() {
-  prepararMovil('gala');
+  prepararMovil('sheraton');
   $('#escena').innerHTML = `<div class="mv">
     <div class="ev">Hotel Sheraton Quito</div><div class="grande">🎉</div>
     <h1 class="titulo">Fiesta Anual</h1>
@@ -348,7 +350,7 @@ function paginaPublica() {
 const Pantalla = (() => {
   const CLAVE_CFG = 'fiesta.config';
   const base = () => ({
-    evento: 'Fiesta Anual 2026', subtitulo: 'Hotel Sheraton Quito', logo: '', tema: 'gala',
+    evento: 'Fiesta Anual 2026', subtitulo: 'Hotel Sheraton Quito', logo: '', logoHotel: true, tema: 'sheraton',
     mensaje: 'Escanea el código QR con tu celular y regístrate para participar en los sorteos 🎁',
     capacidad: 50, pedirArea: false, codigo: nuevoCodigo(), firebase: '',
     musica: { activa: true, volumen: 0.5, fuente: 'tema', efectos: true },
@@ -389,6 +391,7 @@ const Pantalla = (() => {
   let tGuardar = null;
   const guardarDatos = () => { clearTimeout(tGuardar); tGuardar = setTimeout(() => LS.set('fiesta.datos.' + cfg.codigo, datos), 300); };
 
+  const logoActual = () => cfg.logo || (cfg.logoHotel ? LOGO_HOTEL.blanco : '');
   const listaRegs = () => Object.values(datos.regs).sort((a, b) => a.ts - b.ts);
 
   /* ---------- direcciones para los QR ---------- */
@@ -477,7 +480,7 @@ const Pantalla = (() => {
     escena().innerHTML = `
       <section class="bv">
         <div class="bv-izq">
-          ${cfg.logo ? `<img class="bv-logo" src="${cfg.logo}" alt="">` : ''}
+          ${logoActual() ? `<img class="bv-logo" src="${logoActual()}" alt="">` : ''}
           <div class="bv-sub">${esc(cfg.subtitulo)}</div>
           <h1 class="titulo bv-titulo">${esc(cfg.evento)}</h1>
           <p class="bv-msg">${esc(cfg.mensaje)}</p>
@@ -579,7 +582,7 @@ const Pantalla = (() => {
     $('#inPremio').addEventListener('input', e => { rc.premio = e.target.value; guardarCfg(); });
     $('#inPremio').addEventListener('keydown', e => e.stopPropagation());
     rueda = new Rueda($('#cvRueda'));
-    rueda.rot = r.rot; rueda.ponerLogo(cfg.logo);
+    rueda.rot = r.rot; rueda.ponerLogo(cfg.logo || (cfg.logoHotel ? LOGO_HOTEL.negro : ''));
     rueda.poner(parts);
     rueda.onTick = i => { Musica.tic(); const a = $('#rlActual'); if (a && rueda.items[i]) a.textContent = rueda.items[i].nombre; };
   }
@@ -733,7 +736,7 @@ const Pantalla = (() => {
     ['ruleta1', 'ruleta2'].forEach(k => datos.ganadores[k].forEach(g => items.push({ a: g.premio || cfg[k].titulo, b: g.nombre })));
     cfg.nominaciones.forEach(n => { const r = datos.resultados[n.id]; if (r) { const g = ganadorNom(r); if (g != null && n.candidatos[g]) items.push({ a: n.titulo, b: n.candidatos[g].nombre }); } });
     escena().innerHTML = `<section class="fin">
-      ${cfg.logo ? `<img class="bv-logo" style="align-self:center" src="${cfg.logo}" alt="">` : ''}
+      ${logoActual() ? `<img class="bv-logo" style="align-self:center" src="${logoActual()}" alt="">` : ''}
       <h1 class="titulo">${esc(cfg.cierre.titulo)}</h1>
       <p>${esc(cfg.cierre.texto)}</p>
       ${items.length ? `<div class="resumen">${items.map(x => `<div class="it"><div class="a">${esc(x.a)}</div><div class="b">🏆 ${esc(x.b)}</div></div>`).join('')}</div>` : ''}
@@ -884,7 +887,7 @@ const Pantalla = (() => {
     if (ruta === 'musica.fuente') { Musica.configurar({ fuente: v }); reiniciarMusica(); }
     if (ruta === 'musica.activa') { if (v) Musica.iniciar(temaActual.musica); else Musica.detener(); pintarEstado(); }
     if (ruta === 'firebase') { clearTimeout(alCambiar.t); alCambiar.t = setTimeout(conectar, 900); }
-    if (ruta.endsWith('.modo')) pintarPestana();
+    if (ruta.endsWith('.modo') || ruta === 'logoHotel') pintarPestana();
     if (ruta.startsWith('ruleta')) { const k = ruta.split('.')[0]; if (rondas[k] && !rondas[k].giros.length) delete rondas[k]; }
   }
 
@@ -906,10 +909,11 @@ const Pantalla = (() => {
       ${campo('Mensaje de bienvenida', 'mensaje')}
       <div class="fila">${campo('¿Para cuántas personas es? (meta de registros)', 'capacidad', 'number', 'min="1" max="5000"')}</div>
       ${check('Pedir también el área / departamento al registrarse', 'pedirArea')}
-      <div class="campo"><span class="lbl">Logo (opcional, se ve en la bienvenida y en el centro de la ruleta)</span>
-        <div class="acciones">${cfg.logo ? `<img class="logo-prev" src="${cfg.logo}" alt="">` : ''}
+      ${check('Usar el logo oficial del hotel (Sheraton Quito)', 'logoHotel')}
+      <div class="campo"><span class="lbl">Otro logo (opcional: si subes uno, reemplaza al del hotel en la bienvenida, la ruleta y el cierre)</span>
+        <div class="acciones">${logoActual() ? `<img class="logo-prev" src="${logoActual()}" alt="">` : ''}
           <label class="bt">📁 Elegir imagen<input type="file" accept="image/*" id="fLogo" hidden></label>
-          ${cfg.logo ? '<button class="bt rojo" id="bQuitarLogo">Quitar logo</button>' : ''}</div></div>
+          ${cfg.logo ? '<button class="bt rojo" id="bQuitarLogo">Quitar este logo</button>' : ''}</div></div>
       <h3 style="margin-top:26px">Orden de la fiesta</h3>
       <p class="ayuda">Bienvenida → Ruleta 1 → Ruleta 2 → Nominaciones → Cierre. Desmarca lo que no vayas a usar.</p>
       ${check('Ruleta 1: con las personas registradas por QR', 'flujo.ruleta1')}
@@ -1174,7 +1178,9 @@ const Pantalla = (() => {
   /* ---------- inicio ---------- */
   async function iniciar() {
     document.body.classList.add('pantalla');
-    cfg = fusionar(base(), LS.get(CLAVE_CFG, null));
+    const previa = LS.get(CLAVE_CFG, null);
+    if (previa && !('logoHotel' in previa) && previa.tema === 'gala') previa.tema = 'sheraton'; // configuraciones de la 1.ª versión
+    cfg = fusionar(base(), previa);
     guardarCfg();
     datos = cargarDatos();
     aplicarTema(cfg.tema);
@@ -1206,7 +1212,12 @@ function idDispositivo() {
 }
 function prepararMovil(tema) {
   document.body.classList.add('movil');
-  aplicarTema(TEMAS[tema] ? tema : 'gala');
+  aplicarTema(TEMAS[tema] ? tema : 'sheraton');
+  if (!$('.mv-logo')) {
+    const img = document.createElement('img'); img.className = 'mv-logo'; img.alt = 'Sheraton Quito Hotel'; img.src = LOGO_HOTEL.blanco;
+    img.onerror = () => img.remove();
+    $('#escena').before(img);
+  }
 }
 const AREAS = ['Alimentos y Bebidas', 'Cocina', 'Ama de Llaves', 'Recepción / Front Office', 'Reservas', 'Ventas y Eventos', 'Mantenimiento', 'Seguridad', 'Finanzas', 'Recursos Humanos', 'Sistemas / IT', 'Lavandería', 'Spa y Gimnasio', 'Administración'];
 
