@@ -266,11 +266,81 @@ class Rueda {
 /* =========================================================
    Arranque según la dirección
    ========================================================= */
+const ES_ADMIN = window.FIESTA_ADMIN === true || /\/admin(\/|\/index\.html)?$/.test(location.pathname);
 document.addEventListener('DOMContentLoaded', () => {
   if (Q.has('r')) paginaRegistro();
   else if (Q.has('v')) paginaVoto();
-  else Pantalla.iniciar();
+  else if (ES_ADMIN) Acceso.entrar(() => Pantalla.iniciar());
+  else paginaPublica();
 });
+
+/* =========================================================
+   ACCESO DE ADMINISTRACIÓN (PIN guardado en este navegador)
+   ========================================================= */
+const Acceso = (() => {
+  const CLAVE = 'fiesta.pin';
+  async function huella(pin) {
+    const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sheraton-fiesta-pin:' + pin)));
+    return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  const pinValido = p => /^\d{4,8}$/.test(p);
+  function entrar(continuar) {
+    const guardado = localStorage.getItem(CLAVE);
+    if (guardado && sessionStorage.getItem('fiesta.admin') === guardado) { continuar(); return; }
+    document.body.classList.add('movil'); aplicarTema('gala');
+    const crear = !guardado, e = $('#escena');
+    e.innerHTML = `<div class="mv">
+      <div class="ev">Hotel Sheraton Quito</div><div class="grande">🔒</div>
+      <h1 class="titulo">Administración de la fiesta</h1>
+      <p>${crear ? 'Es la primera vez en esta computadora. Crea un PIN de 4 a 8 números para proteger la configuración.' : 'Ingresa tu PIN para continuar.'}</p>
+      <form class="tarj" id="fPin">
+        <label for="inPin">${crear ? 'Nuevo PIN' : 'PIN'}</label>
+        <input id="inPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required>
+        ${crear ? '<label for="inPin2">Repite el PIN</label><input id="inPin2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required>' : ''}
+        <button class="btn">${crear ? 'Crear PIN y entrar' : 'Entrar'}</button>
+      </form>
+      ${crear ? '' : '<button class="enlace" id="bOlvide">Olvidé mi PIN</button>'}</div>`;
+    setTimeout(() => $('#inPin')?.focus(), 50);
+    $('#fPin').onsubmit = async ev => {
+      ev.preventDefault();
+      const pin = $('#inPin').value.trim();
+      if (!pinValido(pin)) { aviso('El PIN debe tener de 4 a 8 números', true); return; }
+      if (crear) {
+        if (pin !== $('#inPin2').value.trim()) { aviso('Los dos PIN no coinciden', true); return; }
+        localStorage.setItem(CLAVE, await huella(pin));
+      } else if (await huella(pin) !== guardado) {
+        $('#inPin').value = ''; await new Promise(r => setTimeout(r, 1200)); aviso('PIN incorrecto', true); return;
+      }
+      sessionStorage.setItem('fiesta.admin', localStorage.getItem(CLAVE));
+      document.body.classList.remove('movil'); e.innerHTML = '';
+      continuar();
+    };
+    const o = $('#bOlvide');
+    if (o) o.onclick = () => {
+      if (!confirm('Para crear un PIN nuevo se borrará toda la configuración de la fiesta guardada en esta computadora (textos, nominaciones, fotos, lista del Excel). ¿Continuar?')) return;
+      Object.keys(localStorage).filter(k => k.startsWith('fiesta.') && k !== 'fiesta.dev').forEach(k => localStorage.removeItem(k));
+      sessionStorage.clear(); location.reload();
+    };
+  }
+  async function cambiar() {
+    const a = prompt('Nuevo PIN (de 4 a 8 números):'); if (a == null) return;
+    if (!pinValido(a.trim())) { aviso('El PIN debe tener de 4 a 8 números', true); return; }
+    const b = prompt('Repite el nuevo PIN:'); if (b == null) return;
+    if (a.trim() !== b.trim()) { aviso('Los dos PIN no coinciden', true); return; }
+    const h = await huella(a.trim()); localStorage.setItem(CLAVE, h); sessionStorage.setItem('fiesta.admin', h);
+    aviso('PIN cambiado ✔');
+  }
+  return { entrar, cambiar };
+})();
+
+/* Dirección pública sin parámetros: no muestra nada de administración */
+function paginaPublica() {
+  prepararMovil('gala');
+  $('#escena').innerHTML = `<div class="mv">
+    <div class="ev">Hotel Sheraton Quito</div><div class="grande">🎉</div>
+    <h1 class="titulo">Fiesta Anual</h1>
+    <p>Para registrarte o votar, escanea con la cámara de tu celular el código QR que aparece en la pantalla grande del salón.</p></div>`;
+}
 
 /* =========================================================
    PANTALLA PRINCIPAL (la que se proyecta)
@@ -322,7 +392,7 @@ const Pantalla = (() => {
   const listaRegs = () => Object.values(datos.regs).sort((a, b) => a.ts - b.ts);
 
   /* ---------- direcciones para los QR ---------- */
-  const urlBase = () => location.origin + location.pathname;
+  const urlBase = () => location.origin + location.pathname.replace(/admin\/?(index\.html)?$/, '');
   function urlRegistro() {
     const p = new URLSearchParams({ r: cfg.codigo, e: cfg.evento, t: cfg.tema });
     if (cfg.pedirArea) p.set('a', '1');
@@ -1003,7 +1073,7 @@ const Pantalla = (() => {
     const regs = listaRegs();
     c.innerHTML = `<h3>Personas registradas (${regs.length} de ${cfg.capacidad})</h3>
       <p class="ayuda">Llegan solas cuando escanean el QR. Aquí puedes agregar a alguien a mano (por ejemplo si no tiene celular) o quitar registros repetidos.</p>
-      <div class="acciones"><input class="txt" id="inManual" placeholder="Nombre y apellido" style="max-width:340px"><button class="bt oro" id="bManual">＋ Agregar</button></div>
+      <div class="acciones"><input class="txt" id="inManual" placeholder="Nombre y apellido" style="max-width:340px"><button class="bt oro" id="bManual">＋ Agregar</button><button class="bt" id="bPrueba">🧪 Agregar personas de prueba</button></div>
       <div class="lista-reg">${regs.length ? regs.map((r, i) => `<div><span>${i + 1}. ${esc(r.nombre)}${r.area ? `<small>${esc(r.area)}</small>` : ''}</span><button class="bt peq rojo" data-quitar="${esc(r.dev)}">Quitar</button></div>`).join('') : '<div><span class="ayuda" style="margin:0">Aún no hay registros</span></div>'}</div>
       <div class="acciones" style="margin-top:14px"><button class="bt" id="bCsv">⬇ Descargar lista (Excel CSV)</button>${regs.length ? '<button class="bt rojo" id="bVaciar">Borrar todos los registros</button>' : ''}</div>`;
     const agregar = () => {
@@ -1012,6 +1082,14 @@ const Pantalla = (() => {
       setTimeout(() => $('#inManual')?.focus(), 0);
     };
     $('#bManual', c).onclick = agregar;
+    $('#bPrueba', c).onclick = () => {
+      const nom = ['Ana', 'Luis', 'María', 'Carlos', 'Sofía', 'Jorge', 'Paola', 'Diego', 'Lucía', 'Andrés', 'Valeria', 'Pablo', 'Camila', 'Javier', 'Daniela', 'Marco', 'Gabriela', 'Fernando', 'Elena', 'Ricardo'];
+      const ape = ['Andrade', 'Torres', 'Salazar', 'Mena', 'Villacís', 'Cevallos', 'Herrera', 'Ortiz', 'Paredes', 'Lara', 'Ruiz', 'Espinosa', 'Mora', 'Castro', 'Vega', 'León'];
+      const falta = Math.max(5, Math.min(60, cfg.capacidad - listaRegs().length));
+      for (let i = 0; i < falta; i++) recibir({ id: nuevoId() + i, tipo: 'reg', dev: 'prueba-' + nuevoId() + i, nombre: nom[azarInt(nom.length)] + ' ' + ape[azarInt(ape.length)] + ' (prueba)', ts: Date.now() - 600000 });
+      aviso(`🧪 Se agregaron ${falta} personas de prueba. Bórralas antes de la fiesta con "Borrar todos los registros".`, false, 6000);
+      tabRegistrados(c);
+    };
     $('#inManual', c).onkeydown = e => { if (e.key === 'Enter') agregar(); };
     c.onclick = e => {
       const q = e.target.closest('[data-quitar]'); if (!q) return;
@@ -1068,9 +1146,13 @@ const Pantalla = (() => {
       (La canción MP3 propia no va en el respaldo: vuelve a subirla en la otra computadora.)</p>
       <div class="acciones"><button class="bt oro" id="bExp">⬇ Descargar respaldo</button>
         <label class="bt">⬆ Cargar respaldo<input type="file" accept=".json,application/json" id="fImp" hidden></label></div>
+      <h3 style="margin-top:22px">PIN de administración</h3>
+      <p class="ayuda">El PIN protege esta configuración en esta computadora. La pantalla de la fiesta se abre en la dirección que termina en <code>/fiesta/admin/</code>.</p>
+      <button class="bt" id="bPin">🔒 Cambiar PIN</button>
       <h3 style="margin-top:22px">Restablecer</h3>
       <p class="ayuda">Vuelve todo a como venía de fábrica (temática, textos, nominaciones…).</p>
       <button class="bt rojo" id="bReset">Restablecer todo</button>`;
+    $('#bPin', c).onclick = () => Acceso.cambiar();
     $('#bExp', c).onclick = () => descargar('fiesta-respaldo.json', JSON.stringify({ app: 'fiesta-anual', version: 1, cfg, datos }, null, 1), 'application/json');
     $('#fImp', c).onchange = async e => {
       const a = e.target.files[0]; if (!a) return;
