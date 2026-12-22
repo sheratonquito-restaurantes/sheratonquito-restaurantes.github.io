@@ -281,3 +281,11 @@ body.neon .capa .nombre { text-shadow: 0 0 10px var(--acento), 0 0 30px var(--ac
 .cfg-nube .bt.oro { background: var(--acento); color: #111; border-color: transparent; }
 .cfg-nube .bt.rojo { background: #8e2a2a; color: #fff; border-color: transparent; }
 .cfg-nube .ayuda { font-size: 14px; opacity: .85; }
+
+/* ---------- portada sola al abrir la página ---------- */
+body.solo-portada { overflow: hidden; }
+body.solo-portada #escena { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.pt-ingresar { position: fixed; right: 16px; bottom: 16px; z-index: 50; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--borde); background: rgba(0,0,0,.35); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
+  opacity: .28; transition: opacity .3s; }
+.pt-ingresar:hover, .pt-ingresar:focus-visible { opacity: 1; }
