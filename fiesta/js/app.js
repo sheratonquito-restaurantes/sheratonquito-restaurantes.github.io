@@ -22,7 +22,7 @@ const LOGO_HOTEL = { blanco: '../assets/logos/sheraton-blanco.png', negro: '../a
 
 const LS = {
   get(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { aviso('No se pudo guardar: la memoria del navegador está llena (usa fotos más pequeñas).', true); return false; } }
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); if (typeof Nube !== 'undefined') Nube.alGuardar(k); return true; } catch (e) { aviso('No se pudo guardar: la memoria del navegador está llena (usa fotos más pequeñas).', true); return false; } }
 };
 
 const IDB = {
@@ -272,9 +272,68 @@ const ES_ADMIN = window.FIESTA_ADMIN === true || /\/admin(\/|\/index\.html)?$/.t
 document.addEventListener('DOMContentLoaded', () => {
   if (Q.has('r')) paginaRegistro();
   else if (Q.has('v')) paginaVoto();
-  else if (ES_ADMIN) Acceso.entrar(() => Pantalla.iniciar());
+  else if (ES_ADMIN) {
+    if (Nube.activa()) $('#escena').innerHTML = '<div class="mv"><h1 class="titulo">☁️</h1><p>Trayendo la fiesta guardada en la nube…</p></div>';
+    Nube.sincronizarInicio().finally(() => { $('#escena').innerHTML = ''; Acceso.entrar(() => Pantalla.iniciar()); });
+  }
   else paginaPublica();
 });
+
+/* =========================================================
+   GUARDADO EN LA NUBE: panel para conectar esta computadora
+   ========================================================= */
+function respaldoLocal() {
+  const cfgL = LS.get('fiesta.config', null);
+  return { app: 'fiesta-anual', version: 2, cfg: cfgL, datos: cfgL ? LS.get('fiesta.datos.' + cfgL.codigo, null) : null, usuarios: LS.get('fiesta.usuarios', []) };
+}
+function panelNube(c, { oscuro = false } = {}) {
+  const pintar = () => {
+    if (Nube.activa()) {
+      c.innerHTML = `<p class="etiqueta-ok">✔ Esta computadora guarda todo en la nube (${esc(Nube.url())}).</p>
+        <p class="ayuda">La configuración, los usuarios, los registros y los votos se guardan solos y se ven igual en todas las computadoras conectadas.</p>
+        <div class="acciones"><button class="bt" id="nbSubir">☁️ Guardar ahora</button><button class="bt rojo" id="nbDesc">Desconectar esta computadora</button></div>`;
+      $('#nbSubir', c).onclick = async () => { await Nube.subirAhora(); aviso(Nube.estado() === 'error' ? 'No se pudo guardar en la nube' : 'Guardado en la nube ✔', Nube.estado() === 'error'); };
+      $('#nbDesc', c).onclick = () => {
+        if (!confirm('¿Desconectar esta computadora de la nube? Lo de la nube NO se borra; esta computadora deja de recibir y enviar cambios.')) return;
+        Nube.desconectar(); pintar();
+      };
+      return;
+    }
+    c.innerHTML = `<div class="campo"><label for="nbUrl">Dirección de la base de datos (Firebase)</label>
+        <input type="url" class="txt" id="nbUrl" placeholder="https://fiesta-sheraton-default-rtdb.firebaseio.com" autocomplete="off"></div>
+      <div class="campo"><label for="nbClave">Clave de la nube (mínimo 10 caracteres; la misma en todas las computadoras)</label>
+        <input type="password" class="txt" id="nbClave" autocomplete="off"></div>
+      <div class="acciones"><button class="bt oro" id="nbCon">☁️ Conectar</button></div>
+      <div id="nbPaso"></div>`;
+    $('#nbCon', c).onclick = async () => {
+      const url = $('#nbUrl', c).value, clave = $('#nbClave', c).value, paso = $('#nbPaso', c);
+      paso.innerHTML = '<p class="ayuda">Revisando la nube…</p>';
+      let r; try { r = await Nube.revisar(url, clave); } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 6000); return; }
+      const hayLocal = !!(localStorage.getItem('fiesta.config') || localStorage.getItem('fiesta.usuarios'));
+      const hacer = async modo => {
+        try {
+          if (modo === 'bajar' && hayLocal) descargar('fiesta-respaldo-antes-de-la-nube.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
+          paso.innerHTML = '<p class="ayuda">' + (modo === 'subir' ? 'Subiendo a la nube…' : 'Trayendo de la nube…') + '</p>';
+          await Nube.conectar({ url, clave }, modo);
+          aviso(modo === 'subir' ? 'Listo ✔ La fiesta de esta computadora quedó guardada en la nube' : 'Listo ✔ Se cargó la fiesta de la nube');
+          setTimeout(() => location.reload(), 1500);
+        } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 6000); }
+      };
+      if (r.vacia) {
+        paso.innerHTML = `<p class="ayuda">No hay ninguna fiesta guardada con esa dirección y esa clave. <b>Si ya existe una, revisa la clave</b> (con otra clave no se ve).<br>Si es la primera vez, se subirá la fiesta de esta computadora: configuración, nominaciones con fotos, lista del Excel, usuarios, registros y votos.</p>
+          <div class="acciones"><button class="bt oro" id="nbS">⬆ Subir lo de esta computadora</button></div>`;
+        $('#nbS', c).onclick = () => hacer('subir');
+      } else {
+        paso.innerHTML = `<p class="ayuda">La nube ya tiene una fiesta guardada. ¿Cuál quieres usar?</p>
+          <div class="acciones"><button class="bt oro" id="nbB">⬇ Usar la de la nube${hayLocal ? ' (antes se descarga una copia de esta computadora)' : ''}</button>
+          ${hayLocal ? '<button class="bt rojo" id="nbS">⬆ Reemplazar la nube con lo de esta computadora</button>' : ''}</div>`;
+        $('#nbB', c).onclick = () => hacer('bajar');
+        const s2 = $('#nbS', c); if (s2) s2.onclick = () => { if (confirm('Se reemplazará lo que está en la nube por lo de esta computadora (los registros y votos se suman). ¿Continuar?')) hacer('subir'); };
+      }
+    };
+  };
+  pintar();
+}
 
 /* =========================================================
    ACCESO: usuarios con contraseña (Administrador / Operador), guardados cifrados en este navegador
@@ -350,7 +409,9 @@ const Acceso = (() => {
           <button class="btn">Crear administrador y entrar</button>
         </form>
         <p>¿Ya tienes la fiesta preparada en otra computadora?</p>
-        <label class="btn sec" style="cursor:pointer">📂 Cargar respaldo<input type="file" accept=".json,application/json" id="aResp" hidden></label></div>`;
+        <label class="btn sec" style="cursor:pointer">📂 Cargar respaldo<input type="file" accept=".json,application/json" id="aResp" hidden></label>
+        ${Nube.activa() ? '' : '<button class="btn sec" id="bNube">☁️ Conectar a la nube</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
+      const bN = $('#bNube'); if (bN) bN.onclick = () => { bN.hidden = true; const p = $('#pNube'); p.hidden = false; panelNube(p); };
       $('#fAcc').onsubmit = async ev => {
         ev.preventDefault();
         if ($('#aCla').value !== $('#aCla2').value) { aviso('Las dos contraseñas no coinciden', true); return; }
@@ -373,7 +434,9 @@ const Acceso = (() => {
         <label for="aCla">Contraseña</label><input id="aCla" type="password" required autocomplete="current-password">
         <button class="btn" id="bIn">Entrar</button>
       </form>
-      <button class="enlace" id="bOlvide">Olvidé mi contraseña</button></div>`;
+      <button class="enlace" id="bOlvide">Olvidé mi contraseña</button>
+      ${Nube.activa() ? '' : '<button class="enlace" id="bNube">☁️ Conectar esta computadora a la nube</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
+    { const bN = $('#bNube'); if (bN) bN.onclick = () => { bN.hidden = true; const p = $('#pNube'); p.hidden = false; panelNube(p); }; }
     setTimeout(() => $('#aUsu')?.focus(), 50);
     $('#fAcc').onsubmit = async ev => {
       ev.preventDefault();
@@ -900,6 +963,7 @@ const Pantalla = (() => {
       <button data-acc="siguiente" title="Pantalla siguiente (→)">▶</button>
       <button data-acc="musica" id="bMusica" title="Música (M)">🔇</button>
       <button data-acc="completa" title="Pantalla completa (F)">⛶</button>
+      <span class="estado" id="nEstado" hidden></span>
       <button data-acc="config" title="Configuración (C)">⚙️</button>
       <span class="estado" title="${esc(Acceso.ROLES[Acceso.sesion()?.rol] || '')}">👤 ${esc(Acceso.sesion()?.nombre || '')}</span>
       <button data-acc="salir" title="Cerrar sesión">🚪</button>`;
@@ -923,6 +987,30 @@ const Pantalla = (() => {
     const p = $('#pEstado'), t = $('#tEstado'), m = $('#bMusica');
     if (p) { p.className = 'punto ' + estadoCon; t.textContent = { enlinea: 'En línea', conectando: 'Conectando…', error: 'Sin conexión' }[estadoCon] || ''; }
     if (m) m.textContent = Musica.sonando() ? '🔊' : '🔇';
+    const n = $('#nEstado');
+    if (n) {
+      const e = Nube.estado();
+      n.hidden = e === 'apagada';
+      n.textContent = e === 'enlinea' ? '☁️ Guardado' : e === 'error' ? '☁️ Sin nube' : '☁️ …';
+      n.title = e === 'enlinea' ? 'Todo se guarda en la nube' : e === 'error' ? 'No hay conexión con la nube: lo de esta computadora se subirá al volver' : 'Conectando con la nube';
+      n.style.color = e === 'error' ? '#ff8a80' : '';
+    }
+  }
+
+  /* ---------- cambios que llegan de otras computadoras ---------- */
+  function cambioNube(doc) {
+    if (doc === 'config') {
+      const antes = cfg.codigo;
+      cfg = fusionar(base(), LS.get(CLAVE_CFG, null));
+      aplicarTema(cfg.tema);
+      if (cfg.codigo !== antes) { datos = cargarDatos(); Object.keys(rondas).forEach(k => delete rondas[k]); conectar(); }
+      const enc = document.activeElement && document.activeElement.closest && document.activeElement.closest('.cfg');
+      if ($('.cfg') && !enc) pintarPestana();
+      renderLuego();
+    } else if (doc === 'datos_' + cfg.codigo) {
+      datos = cargarDatos(); renderLuego();
+      if ($('.cfg') && pestana === 'registrados') pintarPestana();
+    }
   }
 
   /* =========================================================
@@ -1201,7 +1289,10 @@ const Pantalla = (() => {
 
   function tabConexion(c) {
     const fb = Conexion.limpiarFirebase(cfg.firebase);
-    c.innerHTML = `<h3>Conexión con los celulares</h3>
+    c.innerHTML = `<h3>☁️ Guardado en la nube</h3>
+      <p class="ayuda">Guarda la configuración, los usuarios, los registros y los votos en una base de datos de Firebase, <b>cifrados</b> con la clave de la nube. Así todas las computadoras conectadas ven y guardan lo mismo.</p>
+      <div id="cNube"></div>
+      <h3 style="margin-top:26px">Conexión con los celulares</h3>
       <p class="ayuda">Los registros y votos viajan desde los celulares hasta esta pantalla por internet.
       <b>Sin configurar nada</b> funciona con dos servidores públicos gratuitos (EMQX y HiveMQ) y los datos viajan cifrados.
       Si quieres un servicio propio del hotel, usa <b>Firebase</b> (gratis, de Google): crea un proyecto, activa "Realtime Database" y pega aquí su dirección.
@@ -1215,6 +1306,7 @@ const Pantalla = (() => {
       <p style="font-family:Consolas,monospace;font-size:20px;color:#f3d77a">${esc(cfg.codigo)}</p>
       <div class="acciones"><button class="bt rojo" id="bNuevoEv">Empezar evento nuevo (desde cero)</button>
         <a class="bt" href="${esc(urlRegistro())}" target="_blank" rel="noopener">📱 Abrir la página de registro (prueba)</a></div>`;
+    panelNube($('#cNube', c));
     $('#bProbarFb', c).onclick = async () => {
       const r = $('#resFb'), f = Conexion.limpiarFirebase(cfg.firebase);
       if (!f) { r.className = 'etiqueta-mal'; r.textContent = 'La dirección no parece de Firebase (debe terminar en firebaseio.com o firebasedatabase.app)'; return; }
@@ -1331,6 +1423,7 @@ const Pantalla = (() => {
     Musica.configurar({ volumen: cfg.musica.volumen, efectos: cfg.musica.efectos, fuente: cfg.musica.fuente });
     try { const blob = await IDB.leer('musica'); if (blob) Musica.ponerArchivo(blob); } catch (e) { /* sin IndexedDB */ }
     crearDock(); teclado(); conectar();
+    Nube.escuchar(cambioNube, () => pintarEstado());
     document.addEventListener('pointerdown', e => { if (!e.target.closest('#bMusica, .cfg')) { Musica.desbloquear(); arrancarMusicaSiToca(); } });
     pantalla = localStorage.getItem('fiesta.pantalla') || 'portada';
     if (!flujo().includes(pantalla)) pantalla = 'portada';
