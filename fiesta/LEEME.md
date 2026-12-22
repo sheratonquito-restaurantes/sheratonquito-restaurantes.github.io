@@ -9,7 +9,7 @@ Página web para la fiesta anual del hotel:
 5. **Nominaciones** (ej.: "El mejor amigo"): candidatos con foto, se vota con el QR desde el celular y con un clic se revela el ganador.
 6. **Cierre** con el resumen de todos los ganadores.
 
-Hay 11 temáticas (Gala Sheraton, Noche de los Óscares, Fiesta Vallenata, Fiesta de Barrio, Disco Neón 80s, Navidad, Noche Tropical, Fiesta Mexicana, Años 20 · Gatsby, Carnaval, Año Nuevo). Cada una cambia los colores, las letras, los adornos, los colores de la ruleta y la música de fondo.
+Hay 12 temáticas. La principal es **Sheraton Quito**, con los colores oficiales del hotel (negro, beige y dorado) y su logo. Las otras son: Gala Sheraton, Noche de los Óscares, Fiesta Vallenata, Fiesta de Barrio, Disco Neón 80s, Navidad, Noche Tropical, Fiesta Mexicana, Años 20 · Gatsby, Carnaval, Año Nuevo). Cada una cambia los colores, las letras, los adornos, los colores de la ruleta y la música de fondo.
 
 ---
 
@@ -50,7 +50,7 @@ Abre la dirección de **administración**, ingresa el PIN y mueve el mouse: abaj
 
 | Pestaña | Qué se configura |
 |---|---|
-| 🏠 General | Nombre del evento, subtítulo, mensaje, **para cuántas personas es**, logo, pedir el área, qué partes de la fiesta se usan y el texto de cierre |
+| 🏠 General | Nombre del evento, subtítulo, mensaje, **para cuántas personas es**, logo (por defecto el **logo oficial del hotel**, que se toma del catálogo; se puede cambiar por otro), pedir el área, qué partes de la fiesta se usan y el texto de cierre |
 | 🎨 Temática | Elegir el estilo de la fiesta |
 | 🎵 Música | Encender/apagar, volumen, música de la temática o **tu propia canción MP3**, efectos de sonido |
 | 🎡 Ruleta 1 | Título, premio y **quién gana**: el primero que salga, **mejor de 3** (1.º y 2.º eliminados, 3.º gana) u otro orden (ej.: gana el 5.º) |
@@ -132,7 +132,7 @@ index.html          → la página pública (registro y voto)
 admin/index.html    → administración y pantalla del proyector (con PIN)
 css/estilos.css     → diseño y temáticas
 js/app.js           → pantallas, ruletas, nominaciones y configuración
-js/temas.js         → las 11 temáticas (colores, adornos, música)
+js/temas.js         → las 12 temáticas (colores, adornos, música)
 js/musica.js        → música generada y efectos de sonido
 js/conexion.js      → conexión en vivo con los celulares
 js/excel.js         → lectura del Excel / CSV
