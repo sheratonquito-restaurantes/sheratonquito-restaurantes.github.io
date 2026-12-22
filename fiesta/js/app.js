@@ -645,7 +645,7 @@ const Pantalla = (() => {
         <div class="rl-panel">
           <h1 class="titulo rl-titulo">${esc(rc.titulo)}</h1>
           <div class="modo">${textoModo(rc)}</div>
-          <div class="premio">🎁 <input id="inPremio" value="${esc(rc.premio)}" placeholder="Escribe el premio…" aria-label="Premio" ${Acceso.esAdmin() ? '' : 'readonly'}></div>
+          <div class="premio">🎁 <input id="inPremio" value="${esc(rc.premio)}" placeholder="Escribe el premio…" aria-label="Premio"></div>
           <div class="actual" id="rlActual">${r.terminado ? '🏆 ' + esc(r.giros[r.giros.length - 1].nombre) : '&nbsp;'}</div>
           <div class="pasos">${pasos.join('')}</div>
           <div class="rl-info">👥 ${parts.length} participante${parts.length === 1 ? '' : 's'} en la ruleta</div>
@@ -900,7 +900,7 @@ const Pantalla = (() => {
       <button data-acc="siguiente" title="Pantalla siguiente (→)">▶</button>
       <button data-acc="musica" id="bMusica" title="Música (M)">🔇</button>
       <button data-acc="completa" title="Pantalla completa (F)">⛶</button>
-      ${Acceso.esAdmin() ? '<button data-acc="config" title="Configuración (C)">⚙️</button>' : ''}
+      <button data-acc="config" title="Configuración (C)">⚙️</button>
       <span class="estado" title="${esc(Acceso.ROLES[Acceso.sesion()?.rol] || '')}">👤 ${esc(Acceso.sesion()?.nombre || '')}</span>
       <button data-acc="salir" title="Cerrar sesión">🚪</button>`;
     document.body.append(d);
@@ -933,15 +933,17 @@ const Pantalla = (() => {
     ['ruleta2', '🎡 Ruleta 2 · Excel'], ['nominaciones', '🏆 Nominaciones'], ['registrados', '👥 Registrados'],
     ['conexion', '📶 Conexión'], ['usuarios', '🔐 Usuarios'], ['respaldo', '💾 Respaldo']
   ];
+  const SOLO_ADMIN = ['conexion', 'usuarios', 'respaldo'];
+  const pestanasVisibles = () => PESTANAS.filter(([k]) => Acceso.esAdmin() || !SOLO_ADMIN.includes(k));
   let pestana = 'general';
   function abrirConfig(tab) {
-    if (!Acceso.esAdmin()) { aviso('Solo un Administrador puede abrir la configuración', true); return; }
     cerrarConfig(); alternarMenu(false);
     if (tab) pestana = tab;
+    if (!pestanasVisibles().some(([k]) => k === pestana)) pestana = 'general';
     const d = document.createElement('div'); d.className = 'cfg';
     d.innerHTML = `<div class="cfg-caja">
       <nav class="cfg-menu"><h2>⚙️ Configuración</h2>
-        ${PESTANAS.map(([k, t]) => `<button data-tab="${k}">${t}</button>`).join('')}
+        ${pestanasVisibles().map(([k, t]) => `<button data-tab="${k}">${t}</button>`).join('')}
         <button class="cerrar" data-cerrar>Listo ✓</button></nav>
       <section class="cfg-cont" id="cfgCont"></section></div>`;
     document.body.append(d);
@@ -977,6 +979,7 @@ const Pantalla = (() => {
   }
 
   function pintarPestana() {
+    if (!pestanasVisibles().some(([k]) => k === pestana)) pestana = 'general';
     $$('.cfg-menu [data-tab]').forEach(b => b.classList.toggle('activo', b.dataset.tab === pestana));
     const c = $('#cfgCont'); if (!c) return;
     const f = {
@@ -1233,7 +1236,7 @@ const Pantalla = (() => {
     const yo = Acceso.sesion(), lista = Acceso.usuarios(), admins = lista.filter(u => u.rol === 'admin').length;
     c.innerHTML = `<h3>Usuarios</h3>
       <p class="ayuda"><b>Administrador:</b> puede cambiar toda la configuración y crear usuarios.<br>
-      <b>Operador:</b> solo maneja la fiesta (avanzar pantallas, girar las ruletas, revelar ganadores, música). No puede abrir ⚙️ ni cambiar nada.<br>
+      <b>Operador:</b> prepara y maneja la fiesta (General, Temática, Música, Ruletas, Nominaciones, Registrados). No ve Conexión, Usuarios ni Respaldo.<br>
       Las contraseñas se guardan cifradas en esta computadora. Para llevar los usuarios a otra computadora usa 💾 Respaldo.</p>
       <div class="lista-reg">${lista.map(u => `<div data-uid="${u.id}">
           <span>${u.rol === 'admin' ? '🛡️' : '🎛️'} <b>${esc(u.nombre)}</b> <small>${esc(u.usuario)} · ${Acceso.ROLES[u.rol]}${u.id === yo.id ? ' · (tú)' : ''}</small></span>
@@ -1247,7 +1250,7 @@ const Pantalla = (() => {
         <div class="campo"><label>Usuario o correo</label><input type="text" id="uUsu" maxlength="60" autocapitalize="none" placeholder="Ej.: maria.perez@sheratonquito.com"></div>
       </div>
       <div class="fila">
-        <div class="campo"><label>Tipo de usuario</label><select id="uRol"><option value="operador">Operador (solo maneja la fiesta)</option><option value="admin">Administrador (puede cambiar todo)</option></select></div>
+        <div class="campo"><label>Tipo de usuario</label><select id="uRol"><option value="operador">Operador (prepara y maneja la fiesta)</option><option value="admin">Administrador (puede cambiar todo)</option></select></div>
         <div class="campo"><label>Contraseña (mínimo 6)</label><input type="password" id="uCla" autocomplete="new-password"></div>
       </div>
       <button class="bt oro" id="bCrearU">＋ Crear usuario</button>`;
