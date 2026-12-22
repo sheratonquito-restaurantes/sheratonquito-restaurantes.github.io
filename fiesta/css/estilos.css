@@ -196,7 +196,7 @@ body.neon .capa .nombre { text-shadow: 0 0 10px var(--acento), 0 0 30px var(--ac
 .cfg-cont .ayuda code { background: #23252f; padding: 1px 6px; border-radius: 6px; color: #f3d77a; }
 .campo { display: grid; gap: 6px; margin-bottom: 16px; }
 .campo > label, .campo > .lbl { font-size: 13px; font-weight: 600; color: #c9cad6; }
-.campo input[type=text], .campo input[type=number], .campo input[type=url], .campo select, .campo textarea, .cfg input.txt {
+.campo input[type=text], .campo input[type=number], .campo input[type=url], .campo input[type=password], .campo select, .campo textarea, .cfg input.txt {
   background: #0f1016; color: #fff; border: 1px solid #343747; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; width: 100%; }
 .campo textarea { min-height: 220px; resize: vertical; font-family: Consolas, monospace; font-size: 13px; }
 .campo input:focus, .campo select:focus, .campo textarea:focus { outline: 2px solid #d4af37; border-color: transparent; }
