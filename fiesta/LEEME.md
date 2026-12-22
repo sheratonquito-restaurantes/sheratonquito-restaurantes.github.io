@@ -35,9 +35,18 @@ Hay 11 temáticas (Gala Sheraton, Noche de los Óscares, Fiesta Vallenata, Fiest
 
 ---
 
-## 2. Preparar la fiesta (en la computadora que va al proyector)
+## 2. Las dos direcciones
 
-Abre la página y mueve el mouse: abajo a la derecha aparecen los controles. Pulsa **⚙️** (o la tecla **C**).
+| Dirección | Para qué |
+|---|---|
+| `https://sheratonquito-restaurantes.github.io/fiesta/admin/` | **Administración y pantalla del proyector.** Pide un PIN (la primera vez se crea). Solo para quien organiza. |
+| `https://sheratonquito-restaurantes.github.io/fiesta/` | Pública. Si alguien la abre, solo ve un mensaje para escanear el QR. No tiene controles. |
+
+Los QR de la pantalla llevan a la dirección pública, nunca a la de administración.
+
+## 3. Preparar la fiesta (en la computadora que va al proyector)
+
+Abre la dirección de **administración**, ingresa el PIN y mueve el mouse: abajo a la derecha aparecen los controles. Pulsa **⚙️** (o la tecla **C**).
 
 | Pestaña | Qué se configura |
 |---|---|
@@ -61,7 +70,7 @@ Abre la página y mueve el mouse: abajo a la derecha aparecen los controles. Pul
 
 ---
 
-## 3. El día de la fiesta
+## 4. El día de la fiesta
 
 1. Abre la página en la computadora del proyector y pulsa **F** (pantalla completa).
 2. Haz un clic en cualquier parte para que empiece la música (el navegador lo exige).
@@ -84,7 +93,7 @@ Abre la página y mueve el mouse: abajo a la derecha aparecen los controles. Pul
 
 ---
 
-## 4. ¿Cómo llegan los registros y votos a la pantalla?
+## 5. ¿Cómo llegan los registros y votos a la pantalla?
 
 Por internet. **Sin configurar nada** funciona con dos servidores públicos y gratuitos (EMQX y HiveMQ) al mismo tiempo, y **los datos viajan cifrados**: solo quien tiene el QR del evento puede leerlos.
 
@@ -107,8 +116,9 @@ Si prefieren un servicio propio del hotel, pueden usar **Firebase** (gratis):
 
 ---
 
-## 5. Consejos
+## 6. Consejos
 
+- Para revisar todas las pantallas sin gente: **⚙️ → 👥 Registrados → 🧪 Agregar personas de prueba** y avanza con ▶ o el menú ☰. Antes de la fiesta bórralas con **Borrar todos los registros**.
 - Prueben **antes** con 2 o 3 celulares (usando datos móviles y el Wi-Fi del salón).
 - Para borrar las pruebas: **⚙️ → 📶 Conexión → Empezar evento nuevo** (los registros, votos y ganadores empiezan en cero; la configuración y las fotos se mantienen; el QR cambia).
 - Un celular = un registro. Si alguien no tiene celular, agrégalo en **👥 Registrados**.
@@ -118,7 +128,8 @@ Si prefieren un servicio propio del hotel, pueden usar **Firebase** (gratis):
 ## Archivos
 
 ```
-index.html          → la página
+index.html          → la página pública (registro y voto)
+admin/index.html    → administración y pantalla del proyector (con PIN)
 css/estilos.css     → diseño y temáticas
 js/app.js           → pantallas, ruletas, nominaciones y configuración
 js/temas.js         → las 11 temáticas (colores, adornos, música)
