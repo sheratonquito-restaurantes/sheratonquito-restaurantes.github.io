@@ -273,8 +273,15 @@ document.addEventListener('DOMContentLoaded', () => {
   if (Q.has('r')) paginaRegistro();
   else if (Q.has('v')) paginaVoto();
   else if (ES_ADMIN) {
-    if (Nube.activa()) $('#escena').innerHTML = '<div class="mv"><h1 class="titulo">☁️</h1><p>Trayendo la fiesta guardada en la nube…</p></div>';
-    Nube.sincronizarInicio().finally(() => { $('#escena').innerHTML = ''; Acceso.entrar(() => Pantalla.iniciar()); });
+    // Primero solo la portada; el ingreso queda en un botón discreto abajo a la derecha.
+    portadaSola();
+    const sincronizada = Nube.sincronizarInicio();
+    const seguir = () => sincronizada.finally(() => { cerrarPortadaSola(); Acceso.entrar(() => Pantalla.iniciar()); });
+    if (Acceso.sesion()) { seguir(); return; }
+    const b = document.createElement('button');
+    b.className = 'pt-ingresar'; b.textContent = '🔒 Ingresar'; b.title = 'Ingresar a la administración';
+    b.onclick = () => { b.disabled = true; seguir(); };
+    document.body.append(b);
   }
   else paginaPublica();
 });
@@ -459,13 +466,30 @@ const Acceso = (() => {
 })();
 
 /* Dirección pública sin parámetros: no muestra nada de administración */
-function paginaPublica() {
-  prepararMovil('sheraton');
-  $('#escena').innerHTML = `<div class="mv">
-    <div class="ev">Hotel Sheraton Quito</div><div class="grande">🎉</div>
-    <h1 class="titulo">Fiesta Anual</h1>
-    <p>Para registrarte o votar, escanea con la cámara de tu celular el código QR que aparece en la pantalla grande del salón.</p></div>`;
+/* Portada de bienvenida sola (lo primero que se ve al abrir la página): logo, hotel y nombre de la fiesta */
+let tPortadaSola = null;
+function portadaSola() {
+  const c = LS.get('fiesta.config', null) || {};
+  aplicarTema(TEMAS[c.tema] ? c.tema : 'sheraton');
+  const logo = c.logo || (c.logoHotel === false ? '' : LOGO_HOTEL.blanco);
+  document.body.classList.add('solo-portada');
+  $('#escena').innerHTML = `
+    <section class="portada">
+      <div class="pt-halo"><i></i><i></i></div>
+      ${logo ? `<img class="pt-logo" src="${esc(logo)}" alt="Sheraton Quito Hotel">` : '<div class="pt-logo pt-emoji">✨</div>'}
+      <div class="pt-sub">${esc(c.subtitulo || 'Hotel Sheraton Quito')}</div>
+      <h1 class="titulo pt-titulo">${esc(c.evento || 'Fiesta Anual 2026')}</h1>
+    </section>`;
+  clearInterval(tPortadaSola);
+  setTimeout(() => { if (tPortadaSola) festejar(); }, 900);
+  tPortadaSola = setInterval(() => { if (!document.hidden) festejar(); }, 9000);
 }
+function cerrarPortadaSola() {
+  clearInterval(tPortadaSola); tPortadaSola = null;
+  document.body.classList.remove('solo-portada');
+  $('.pt-ingresar')?.remove(); $('#escena').innerHTML = '';
+}
+function paginaPublica() { portadaSola(); }
 
 /* =========================================================
    PANTALLA PRINCIPAL (la que se proyecta)
