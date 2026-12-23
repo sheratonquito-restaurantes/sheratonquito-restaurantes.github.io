@@ -447,16 +447,23 @@ const Acceso = (() => {
 
   function entrar(continuar) {
     localStorage.removeItem('fiesta.pin'); // el PIN de la versión anterior ya no se usa
-    if (sesion()) { continuar(); return; }
+    if (sesion() && Nube.activa()) { continuar(); return; }
     document.body.classList.add('movil'); prepararMovil('sheraton');
     const e = $('#escena');
-    if (!usuarios().some(u => u.rol === 'admin') && !Nube.activa()) {
+    if (!Nube.activa()) {
+      // computadora no conectada: si el guardado en GitHub ya existe, se entra con los usuarios de GitHub
       e.innerHTML = '<div class="mv"><div class="ev">Administración de la fiesta</div><h1 class="titulo">Un momento…</h1><p>Revisando la fiesta guardada.</p></div>';
-      Nube.hayUsuariosGuardados().catch(() => false).then(hay => pintarIngreso(continuar, !hay));
+      Nube.hayUsuariosGuardados().catch(() => false).then(hay => {
+        enGitHub = hay;
+        if (!hay && sesion()) { document.body.classList.remove('movil'); e.innerHTML = ''; $('.mv-logo')?.remove(); continuar(); return; }
+        if (hay) sessionStorage.removeItem(CLAVE_S);       // la sesión con usuarios viejos de esta computadora ya no vale
+        pintarIngreso(continuar, !hay && !usuarios().some(u => u.rol === 'admin'));
+      });
       return;
     }
     pintarIngreso(continuar, !usuarios().some(u => u.rol === 'admin'));
   }
+  let enGitHub = false;
   function pintarIngreso(continuar, primera) {
     const e = $('#escena');
     const terminar = (u) => { abrirSesion(u); document.body.classList.remove('movil'); e.innerHTML = ''; $('.mv-logo')?.remove(); continuar(); };
@@ -493,13 +500,14 @@ const Acceso = (() => {
     e.innerHTML = `<div class="mv">
       <div class="ev">Administración de la fiesta</div>
       <h1 class="titulo">Ingresar</h1>
+      ${enGitHub ? '<p>La fiesta se guarda en GitHub. Entra con el <b>usuario y contraseña que te dio el Administrador</b>: esta computadora se conecta sola y guarda todo.</p>' : ''}
       <form class="tarj" id="fAcc">
         <label for="aUsu">Usuario o correo</label><input id="aUsu" maxlength="60" required autocapitalize="none" autocomplete="username">
         <label for="aCla">Contraseña</label><input id="aCla" type="password" required autocomplete="current-password">
         <button class="btn" id="bIn">Entrar</button>
       </form>
       <button class="enlace" id="bOlvide">Olvidé mi contraseña</button>
-      ${Nube.activa() || !usuarios().length ? '' : '<button class="enlace" id="bNube">💾 Conectar esta computadora al guardado en GitHub</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
+      ${Nube.activa() || enGitHub || !usuarios().length ? '' : '<button class="enlace" id="bNube">💾 Conectar esta computadora al guardado en GitHub</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
     { const bN = $('#bNube'); if (bN) bN.onclick = () => { bN.hidden = true; const p = $('#pNube'); p.hidden = false; panelNube(p); }; }
     setTimeout(() => $('#aUsu')?.focus(), 50);
     $('#fAcc').onsubmit = async ev => {
@@ -518,7 +526,7 @@ const Acceso = (() => {
             if (r.vacia && tengoFiesta) {
               modo = confirm(`En GitHub todavía no está la fiesta de ${r.anio}.\n\n¿Subir la fiesta preparada en esta computadora (configuración, nominaciones, fotos, lista del Excel y registros)?`) ? 'unirse' : 'bajar';
             }
-            if (modo === 'bajar' && tengoFiesta)
+            if (tengoFiesta)
               descargar('fiesta-respaldo-de-esta-computadora.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
             b.textContent = modo === 'unirse' ? 'Subiendo la fiesta a GitHub…' : 'Trayendo la fiesta…';
             await Nube.conectar(clave, r.anio, modo);
@@ -531,12 +539,12 @@ const Acceso = (() => {
           }
         } catch (er) { aviso(er.message, true, 9000); b.disabled = false; b.textContent = 'Entrar'; return; }
       }
-      const u = usuarios().find(x => x.usuario === norm(usu));
+      const u = !enGitHub && usuarios().find(x => x.usuario === norm(usu));
       const ok = u && await derivar(cla, u.sal) === u.hash;
       if (ok) { terminar(u); return; }
       await new Promise(r => setTimeout(r, 1200));
       b.disabled = false; b.textContent = 'Entrar'; $('#aCla').value = '';
-      aviso('Usuario o contraseña incorrectos', true);
+      aviso(enGitHub ? 'Usuario o contraseña incorrectos. Usa el usuario que te creó el Administrador.' : 'Usuario o contraseña incorrectos', true, 6000);
     };
     $('#bOlvide').onclick = () => {
       if (!confirm('Pide a un Administrador que te asigne una contraseña nueva (⚙️ → Usuarios).\n\nSi nadie puede entrar, ¿quieres BORRAR toda la fiesta guardada en esta computadora (configuración, usuarios, nominaciones, fotos) para empezar de cero?')) return;
