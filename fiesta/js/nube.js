@@ -4,7 +4,9 @@
    guardado y sirve de base para el siguiente.
    - Para leer y escribir hace falta la "clave de guardado" (la misma en todas las computadoras).
    - El permiso de escritura de GitHub (token) lo pega una sola vez el Administrador; se guarda en el
-     repositorio cifrado con la clave de guardado, así las demás computadoras solo necesitan la clave.
+     repositorio cifrado con la clave de guardado.
+   - La clave de guardado también queda guardada cifrada para cada usuario (con su contraseña): en cualquier
+     computadora basta con entrar con usuario y contraseña y la página se conecta y trae todo sola.
    Esta computadora recuerda la clave en localStorage ('fiesta.nube'). */
 'use strict';
 
@@ -76,9 +78,13 @@ const Nube = (() => {
     if (tok) h.Authorization = 'Bearer ' + tok;
     const r = await fetch(API + ruta, { method: metodo, headers: h, body: cuerpo ? JSON.stringify(cuerpo) : undefined, cache: 'no-store' });
     if (r.status === 404) return null;
+    if (r.status === 403 && tok) {
+      let m = ''; try { m = (await r.json()).message || ''; } catch (e) {}
+      if (/fine-grained/i.test(m) && /forbid/i.test(m)) throw new Error('La organización ' + REPO.duenio + ' no permite permisos "Fine-grained". En GitHub: organización → Settings → Personal access tokens → permitir "fine-grained personal access tokens" (o usa un token "classic" con el permiso "repo").');
+      throw new Error('GitHub no deja escribir con ese permiso (token). Revisa: 1) Resource owner = ' + REPO.duenio + ', 2) el repositorio ' + REPO.repo + ' está elegido, 3) Contents = Read and write, 4) la organización lo aprobó (organización → Settings → Personal access tokens → Pending requests).' + (m ? ' GitHub dice: "' + m + '"' : ''));
+    }
     if (r.status === 401) throw new Error('GitHub no acepta el permiso (token): puede haber vencido. Un Administrador debe pegar uno nuevo.');
     if (r.status === 403 && !tok) throw new Error('GitHub limitó las consultas sin permiso; intenta en unos minutos');
-    if (r.status === 403) throw new Error('El permiso (token) de GitHub no deja escribir en el repositorio (revisa que tenga "Contents: Read and write")');
     if (r.status === 409 || r.status === 422) { const e = new Error('conflicto'); e.conflicto = true; throw e; }
     if (!r.ok) throw new Error('GitHub respondió ' + r.status);
     return r.status === 204 ? {} : r.json();
@@ -94,21 +100,27 @@ const Nube = (() => {
   }
   async function escribirArchivo(p, json, sha, mensaje) {
     const r = await gh(rutaApi(p), { metodo: 'PUT', cuerpo: { message: mensaje, content: aB64(enc.encode(JSON.stringify(json))), sha: sha || undefined, branch: REPO.rama } });
+    // con un permiso que no alcanza al repositorio GitHub responde 404 al escribir
+    if (!r || !r.content) throw new Error('GitHub no deja escribir en ' + REPO.repo + ' con ese permiso (token). Revisa: Resource owner = ' + REPO.duenio + ', el repositorio elegido, Contents = Read and write, y que la organización lo haya aprobado (organización → Settings → Personal access tokens → Pending requests).');
     return r.content.sha;
   }
   async function listar(p) { const l = await gh(rutaApi(p) + `?ref=${REPO.rama}`); return Array.isArray(l) ? l : []; }
 
   /* ---------- acceso: token guardado cifrado en el repositorio ---------- */
   const RUTA_ACCESO = () => `${REPO.base}/acceso.json`;
-  async function abrirAcceso(clave) {
-    const k = await derivar(clave);
+  async function leerAccesoPublico() {
     // sin token todavía: se lee sin permiso (el repositorio es público)
     let a = null;
     try {
       const r = await fetch(`https://raw.githubusercontent.com/${REPO.duenio}/${REPO.repo}/${REPO.rama}/${RUTA_ACCESO()}?t=${Date.now()}`, { cache: 'no-store' });
       if (r.ok) a = await r.json();
     } catch (e) { /* se intenta por la API */ }
-    if (!a) { const f = await leerArchivo(RUTA_ACCESO(), null); a = f && f.json; }
+    if (!a) { try { const f = await leerArchivo(RUTA_ACCESO(), null); a = f && f.json; } catch (e) { a = null; } }
+    return a;
+  }
+  async function abrirAcceso(clave) {
+    const k = await derivar(clave);
+    const a = await leerAccesoPublico();
     if (!a) return { k, tok: null, existe: false };
     let tok;
     try { tok = (await descifrar(a.c, k)).token; } catch (e) { throw new Error('La clave de guardado no es la correcta'); }
@@ -231,6 +243,7 @@ const Nube = (() => {
         }
         pendientes.delete(doc); guardarEst(); recordarPendientes();
       }
+      try { await actualizarLlaves(); } catch (e) { console.warn('Accesos de usuarios:', e.message); }
       ultimoGuardado = Date.now(); localStorage.setItem('fiesta.nube.ultimo', String(ultimoGuardado));
       ponerEstado('guardado');
       return true;
@@ -278,6 +291,7 @@ const Nube = (() => {
       }
       ponerEstado(pendientes.size ? 'pendiente' : 'guardado');
       if (pendientes.size) programarSubida(3000);
+      else actualizarLlaves().catch(e => console.warn('Accesos de usuarios:', e.message));
     } catch (e) { ultimoError = e.message; ponerEstado('error'); console.warn('Guardado:', e.message); }
   }
 
@@ -332,7 +346,59 @@ const Nube = (() => {
       try { await descifrar(previo.json.c, k); } catch (e) { throw new Error('Ya existe un guardado con otra clave de guardado. Usa esa clave.'); }
     }
     token = tok; llave = k;
-    await escribirArchivo(RUTA_ACCESO(), { v: 1, c: await cifrar({ token: tok, creado: Date.now() }, k) }, previo?.sha, 'Fiesta: configurar el guardado (cifrado)');
+    await escribirArchivo(RUTA_ACCESO(), { v: 1, c: await cifrar({ token: tok, creado: Date.now() }, k), u: previo?.json?.u || {} }, previo?.sha, 'Fiesta: configurar el guardado (cifrado)');
+    localStorage.removeItem(CLAVE_LLAVES);
+  }
+
+  /* ---------- entrar con usuario y contraseña en cualquier computadora ----------
+     En acceso.json, por cada usuario: { s: sal de su contraseña, w: clave de guardado cifrada con su contraseña }.
+     El nombre del usuario no se guarda (solo una huella). */
+  const CLAVE_LLAVES = 'fiesta.nube.llaves';
+  const hexDe = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const idUsuario = async u => hexDe(await crypto.subtle.digest('SHA-256', enc.encode('sq-fiesta-usuario-v1:' + String(u || '').trim().toLowerCase()))).slice(0, 32);
+  async function hashContrasena(pass, salHex) {      // igual que en Acceso (app.js)
+    const sal = new Uint8Array(salHex.match(/../g).map(h => parseInt(h, 16)));
+    const k = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+    return hexDe(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 210000 }, k, 256));
+  }
+  async function llaveDeUsuario(hashHex) {
+    const b = await crypto.subtle.digest('SHA-256', enc.encode('sq-fiesta-llave-usuario-v1:' + hashHex));
+    return crypto.subtle.importKey('raw', b, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+  // Pone al día las llaves de todos los usuarios (al crear, borrar o cambiar contraseñas). Solo escribe si cambió algo.
+  async function actualizarLlaves() {
+    if (!activa()) return;
+    const lista = leerLS('fiesta.usuarios', []);
+    if (!Array.isArray(lista) || !lista.length) return;
+    const quiero = {};
+    for (const u of lista) if (u && u.usuario && u.sal && u.hash) quiero[await idUsuario(u.usuario)] = u.sal;
+    const firma = canon(quiero);
+    if (localStorage.getItem(CLAVE_LLAVES) === firma) return;
+    await preparar();
+    const f = await leerArchivo(RUTA_ACCESO());
+    if (!f) return;
+    const u = {};
+    for (const x of lista) {
+      if (!x || !x.usuario || !x.sal || !x.hash) continue;
+      const id = await idUsuario(x.usuario), previo = f.json.u && f.json.u[id];
+      u[id] = previo && previo.s === x.sal ? previo : { s: x.sal, w: await cifrar({ clave: conf.clave }, await llaveDeUsuario(x.hash)) };
+    }
+    if (canon(Object.fromEntries(Object.entries(f.json.u || {}).map(([k, v]) => [k, v.s]))) !== firma) {
+      await escribirArchivo(RUTA_ACCESO(), Object.assign({}, f.json, { u }), f.sha, 'Fiesta: actualizar accesos de usuarios (cifrado)');
+    }
+    localStorage.setItem(CLAVE_LLAVES, firma);
+  }
+  // ¿Hay usuarios guardados en GitHub? (para mostrar "Ingresar" en una computadora nueva)
+  async function hayUsuariosGuardados() {
+    const a = await Promise.race([leerAccesoPublico(), espera(6000).then(() => null)]);
+    return !!(a && a.u && Object.keys(a.u).length);
+  }
+  // Con usuario y contraseña devuelve la clave de guardado (o null si no corresponde)
+  async function claveDeUsuario(usuario, pass) {
+    const a = await leerAccesoPublico();
+    const e = a && a.u && a.u[await idUsuario(usuario)];
+    if (!e) return null;
+    try { return (await descifrar(e.w, await llaveDeUsuario(await hashContrasena(pass, e.s)))).clave || null; } catch (er) { return null; }
   }
   // modo 'subir': lo de esta computadora pasa a GitHub.  'bajar': lo de GitHub reemplaza lo de aquí.
   // 'base': empieza el año nuevo copiando la configuración del año indicado en desde.
@@ -362,17 +428,19 @@ const Nube = (() => {
     conf = { clave, anio: anio || r.anio };
     localStorage.setItem(CLAVE_CONF, JSON.stringify(conf));
     guardarEst(); recordarPendientes();
-    if (pendientes.size) await subir();
+    if (pendientes.size) { if (!(await subir())) throw new Error(ultimoError || 'No se pudo guardar en GitHub'); }
+    else { try { await actualizarLlaves(); } catch (e) { console.warn('Accesos de usuarios:', e.message); } }
   }
   function desconectar() {
     clearInterval(tRevisar); conf = null; llave = null; token = null; est = {}; pendientes.clear();
-    ['fiesta.nube', 'fiesta.nube.estado', 'fiesta.nube.pendientes', 'fiesta.nube.ultimo'].forEach(k => localStorage.removeItem(k));
+    ['fiesta.nube', 'fiesta.nube.estado', 'fiesta.nube.pendientes', 'fiesta.nube.ultimo', CLAVE_LLAVES].forEach(k => localStorage.removeItem(k));
     ponerEstado('apagada');
   }
 
   return {
     activa, anio: anioActual, estado: () => estado, ultimoGuardado: () => ultimoGuardado, error: () => ultimoError,
     sinGuardar: () => pendientes.size, repo: () => REPO,
-    alGuardar, sincronizarInicio, escuchar, revisar, configurar, conectar, desconectar, subirAhora: subir
+    alGuardar, sincronizarInicio, escuchar, revisar, configurar, conectar, desconectar, subirAhora: subir,
+    hayUsuariosGuardados, claveDeUsuario, actualizarLlaves
   };
 })();

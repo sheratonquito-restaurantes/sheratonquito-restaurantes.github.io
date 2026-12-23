@@ -304,8 +304,9 @@ function panelNube(c) {
       await Nube.conectar(clave, anio, modo, desde);
       aviso({ subir: 'Listo ✔ Todo quedó guardado en GitHub', bajar: 'Listo ✔ Se cargó lo guardado en GitHub', base: `Listo ✔ ${anio} empieza con la base de ${desde}` }[modo]);
       setTimeout(() => location.reload(), 1500);
-    } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 7000); }
+    } catch (er) { paso.innerHTML = errorNube(er); }
   };
+  const errorNube = er => `<p class="ayuda" style="color:#ff8a80;font-weight:600">⚠ ${esc(er.message)}</p>`;
   const opciones = (paso, clave, r) => {
     const anterior = r.anios.filter(a => a < r.anio).pop() || r.anios.filter(a => a !== r.anio).pop();
     let html = `<p class="ayuda">Años guardados: <b>${r.anios.length ? r.anios.map(esc).join(', ') : 'ninguno todavía'}</b>.</p>
@@ -364,18 +365,20 @@ function panelNube(c) {
     $('#nbCon', c).onclick = async () => {
       const clave = $('#nbClave', c).value, paso = $('#nbPaso', c);
       paso.innerHTML = '<p class="ayuda">Revisando GitHub…</p>';
-      let r; try { r = await Nube.revisar(clave, anioHoy); } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 7000); return; }
+      let r; try { r = await Nube.revisar(clave, anioHoy); } catch (er) { paso.innerHTML = errorNube(er); return; }
       if (!r.primeraVez) { opciones(paso, clave, r); return; }
       paso.innerHTML = `<p class="ayuda"><b>Primera vez:</b> hace falta un permiso de GitHub (token) para que la página pueda guardar en el repositorio.
-        Se pega una sola vez: queda guardado cifrado con la clave de guardado y las demás computadoras solo necesitan la clave.
+        Se pega una sola vez: queda guardado cifrado. Después, en cualquier computadora basta con entrar con usuario y contraseña.
         Cómo crearlo: ver la guía (LEEME.md → "Guardado en GitHub").</p>
         <div class="campo"><label for="nbTok">Permiso de GitHub (empieza con github_pat_)</label>
           <input type="password" class="txt" id="nbTok" autocomplete="off"></div>
         <div class="acciones"><button class="bt oro" id="nbConf">✔ Configurar el guardado</button></div><div id="nbPaso2"></div>`;
       $('#nbConf', paso).onclick = async () => {
         const p2 = $('#nbPaso2', paso); p2.innerHTML = '<p class="ayuda">Probando el permiso…</p>';
-        try { await Nube.configurar(clave, $('#nbTok', paso).value); opciones(p2, clave, await Nube.revisar(clave, anioHoy)); aviso('Guardado configurado ✔'); }
-        catch (er) { p2.innerHTML = ''; aviso(er.message, true, 7000); }
+        try { await Nube.configurar(clave, $('#nbTok', paso).value); $('#nbTok', paso).value = '';
+          p2.innerHTML = '<p class="etiqueta-ok">✔ Permiso aceptado. Último paso: elige qué guardar 👇</p><div id="nbPaso3"></div>';
+          opciones($('#nbPaso3', p2), clave, await Nube.revisar(clave, anioHoy)); }
+        catch (er) { p2.innerHTML = errorNube(er); }
       };
     };
   };
@@ -441,7 +444,16 @@ const Acceso = (() => {
     localStorage.removeItem('fiesta.pin'); // el PIN de la versión anterior ya no se usa
     if (sesion()) { continuar(); return; }
     document.body.classList.add('movil'); prepararMovil('sheraton');
-    const e = $('#escena'), primera = !usuarios().some(u => u.rol === 'admin');
+    const e = $('#escena');
+    if (!usuarios().some(u => u.rol === 'admin') && !Nube.activa()) {
+      e.innerHTML = '<div class="mv"><div class="ev">Administración de la fiesta</div><h1 class="titulo">Un momento…</h1><p>Revisando la fiesta guardada.</p></div>';
+      Nube.hayUsuariosGuardados().catch(() => false).then(hay => pintarIngreso(continuar, !hay));
+      return;
+    }
+    pintarIngreso(continuar, !usuarios().some(u => u.rol === 'admin'));
+  }
+  function pintarIngreso(continuar, primera) {
+    const e = $('#escena');
     const terminar = (u) => { abrirSesion(u); document.body.classList.remove('movil'); e.innerHTML = ''; $('.mv-logo')?.remove(); continuar(); };
     if (primera) {
       e.innerHTML = `<div class="mv">
@@ -482,15 +494,31 @@ const Acceso = (() => {
         <button class="btn" id="bIn">Entrar</button>
       </form>
       <button class="enlace" id="bOlvide">Olvidé mi contraseña</button>
-      ${Nube.activa() ? '' : '<button class="enlace" id="bNube">💾 Conectar esta computadora al guardado en GitHub</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
+      ${Nube.activa() || !usuarios().length ? '' : '<button class="enlace" id="bNube">💾 Conectar esta computadora al guardado en GitHub</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
     { const bN = $('#bNube'); if (bN) bN.onclick = () => { bN.hidden = true; const p = $('#pNube'); p.hidden = false; panelNube(p); }; }
     setTimeout(() => $('#aUsu')?.focus(), 50);
     $('#fAcc').onsubmit = async ev => {
       ev.preventDefault();
       const b = $('#bIn'); b.disabled = true; b.textContent = 'Verificando…';
-      const u = usuarios().find(x => x.usuario === norm($('#aUsu').value));
-      const ok = u && await derivar($('#aCla').value, u.sal) === u.hash;
+      const usu = $('#aUsu').value, cla = $('#aCla').value;
+      const u = usuarios().find(x => x.usuario === norm(usu));
+      const ok = u && await derivar(cla, u.sal) === u.hash;
       if (ok) { terminar(u); return; }
+      if (!Nube.activa()) {
+        // computadora todavía no conectada: con el usuario y la contraseña se conecta sola y trae todo de GitHub
+        b.textContent = 'Buscando la fiesta guardada…';
+        try {
+          const clave = await Nube.claveDeUsuario(usu, cla);
+          if (clave) {
+            if (localStorage.getItem('fiesta.config') || localStorage.getItem('fiesta.usuarios'))
+              descargar('fiesta-respaldo-de-esta-computadora.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
+            b.textContent = 'Trayendo la fiesta…';
+            await Nube.conectar(clave, null, 'bajar');
+            const u2 = usuarios().find(x => x.usuario === norm(usu));
+            if (u2 && await derivar(cla, u2.sal) === u2.hash) { abrirSesion(u2); aviso('Listo ✔ Esta computadora ya guarda en GitHub'); setTimeout(() => location.reload(), 900); return; }
+          }
+        } catch (er) { aviso(er.message, true, 9000); }
+      }
       await new Promise(r => setTimeout(r, 1200));
       b.disabled = false; b.textContent = 'Entrar'; $('#aCla').value = '';
       aviso('Usuario o contraseña incorrectos', true);
