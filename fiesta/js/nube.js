@@ -446,8 +446,10 @@ const Nube = (() => {
       for (const [doc, v] of Object.entries(r.docs)) est[doc] = { t: 0, h: '', sha: v.sha };
       if (r.docs.usuarios) aplicarLocal('usuarios', r.docs.usuarios.obj, r.docs.usuarios.t, r.docs.usuarios.sha);
     } else if (modo === 'subir') {
-      for (const k of Object.keys(localStorage)) { const doc = docDeClave(k); if (doc) pendientes.add(doc); }
+      // subir una fiesta NUNCA reemplaza los usuarios que ya están guardados: esos solo se cambian en ⚙️ → Usuarios
+      for (const k of Object.keys(localStorage)) { const doc = docDeClave(k); if (doc && !(doc === 'usuarios' && r.docs.usuarios)) pendientes.add(doc); }
       for (const [doc, v] of Object.entries(r.docs)) est[doc] = { t: 0, h: '', sha: v.sha };
+      if (r.docs.usuarios) aplicarLocal('usuarios', r.docs.usuarios.obj, r.docs.usuarios.t, r.docs.usuarios.sha);
       for (const [doc, v] of Object.entries(r.docs)) if (doc.startsWith('datos_')) {
         const k = claveDeDoc(doc); localStorage.setItem(k, JSON.stringify(unirDatos(leerLS(k, null), v.obj)));
       }

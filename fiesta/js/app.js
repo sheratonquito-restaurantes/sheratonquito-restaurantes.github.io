@@ -1127,6 +1127,12 @@ const Pantalla = (() => {
 
   /* ---------- cambios que llegan de otras computadoras ---------- */
   function cambioNube(doc) {
+    if (doc === 'usuarios') {
+      // el Administrador cambió los usuarios: si este usuario ya no existe o cambió su contraseña, debe volver a entrar
+      if (!Acceso.sesion()) { aviso('Tu acceso cambió: vuelve a entrar con el usuario que te dio el Administrador', true, 5000); setTimeout(() => location.reload(), 2500); return; }
+      if ($('.cfg')) { const t = pestana; cerrarConfig(); abrirConfig(t); }
+      renderLuego(); return;
+    }
     if (doc === 'anio') { aviso('📅 El Administrador abrió la fiesta de ' + Nube.anio() + '. Cargando…', false, 4000); setTimeout(() => location.reload(), 2500); return; }
     if (doc === 'config') {
       const antes = cfg.codigo;
