@@ -1,6 +1,6 @@
 {
   "usuario": "itsystem",
-  "fecha": 1798060707256,
+  "fecha": 1798060787370,
   "catalogo": "ayb",
   "temporada": "navidad-2026",
   "datos": {
@@ -140,13 +140,6 @@
                     "imagen": "assets/temporadas/ayb-navidad-2026/my0mvvp40n2t.jpg",
                     "descripcion": "Las Fragatas: Buffet Internacional, 58 dólares",
                     "titulo": "Cook's · Noche Buena 24 de diciembre",
-                    "reservar": true,
-                    "vinculo": ""
-                  },
-                  {
-                    "imagen": "assets/paginas/p22.jpg",
-                    "descripcion": "Cook's: menú de Noche Buena — cocolón con ceviche, espiral de langostino, sorbete de mandarina, ballotine de pavo y bondiola, postre de pistacho; incluye cóctel navideño, 54 dólares",
-                    "titulo": "Cook's · Menú de Noche Buena",
                     "reservar": true,
                     "vinculo": ""
                   },
