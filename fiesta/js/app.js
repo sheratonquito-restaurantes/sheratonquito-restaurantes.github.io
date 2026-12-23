@@ -299,10 +299,10 @@ function panelNube(c) {
   const anioHoy = String(new Date().getFullYear());
   const hacer = async (paso, clave, anio, modo, desde) => {
     try {
-      if (modo !== 'subir' && hayLocal()) descargar('fiesta-respaldo-de-esta-computadora.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
-      paso.innerHTML = '<p class="ayuda">' + ({ subir: 'Guardando en GitHub…', bajar: 'Trayendo de GitHub…', base: 'Preparando el año nuevo…' }[modo]) + '</p>';
+      if ((modo === 'bajar' || modo === 'base') && hayLocal()) descargar('fiesta-respaldo-de-esta-computadora.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
+      paso.innerHTML = '<p class="ayuda">' + ({ solo: 'Conectando…', subir: 'Guardando en GitHub…', bajar: 'Trayendo de GitHub…', base: 'Preparando el año nuevo…' }[modo]) + '</p>';
       await Nube.conectar(clave, anio, modo, desde);
-      aviso({ subir: 'Listo ✔ Todo quedó guardado en GitHub', bajar: 'Listo ✔ Se cargó lo guardado en GitHub', base: `Listo ✔ ${anio} empieza con la base de ${desde}` }[modo]);
+      aviso({ solo: 'Listo ✔ Conectado. Ahora crea los usuarios en ⚙️ → Usuarios', subir: 'Listo ✔ Todo quedó guardado en GitHub', bajar: 'Listo ✔ Se cargó lo guardado en GitHub', base: `Listo ✔ ${anio} empieza con la base de ${desde}` }[modo]);
       setTimeout(() => location.reload(), 1500);
     } catch (er) { paso.innerHTML = errorNube(er); }
   };
@@ -310,17 +310,20 @@ function panelNube(c) {
   const opciones = (paso, clave, r) => {
     const anterior = r.anios.filter(a => a < r.anio).pop() || r.anios.filter(a => a !== r.anio).pop();
     let html = `<p class="ayuda">Años guardados: <b>${r.anios.length ? r.anios.map(esc).join(', ') : 'ninguno todavía'}</b>.</p>
-      <div class="campo"><label for="nbAnio">Año que se va a usar</label>
+      <div class="campo"><label for="nbAnio">Año de la fiesta (opcional: si no lo cambias se usa ${esc(r.anio)})</label>
         <input type="number" class="txt" id="nbAnio" min="2020" max="2100" value="${esc(r.anio)}" style="max-width:140px"></div>`;
     if (!r.vacia) {
       html += `<p class="ayuda">En GitHub ya está guardada la fiesta de <b>${esc(r.anio)}</b>.</p>
         <div class="acciones"><button class="bt oro" data-m="bajar">⬇ Usar lo guardado de ${esc(r.anio)}${hayLocal() ? ' (antes se descarga una copia de esta computadora)' : ''}</button>
         ${hayLocal() ? '<button class="bt rojo" data-m="subir">⬆ Reemplazar con lo de esta computadora</button>' : ''}</div>`;
     } else {
-      html += `<p class="ayuda">Todavía no hay nada guardado para <b>${esc(r.anio)}</b>.</p><div class="acciones">
-        ${hayLocal() ? `<button class="bt oro" data-m="subir">⬆ Guardar en ${esc(r.anio)} lo de esta computadora</button>` : ''}
+      html += `<p class="ayuda">Todavía no hay nada guardado para <b>${esc(r.anio)}</b>.</p>
+        <p class="ayuda"><b>✔ Solo conectar</b>: esta computadora queda conectada sin subir nada. Después creas los usuarios (⚙️ → Usuarios) y
+        quien preparó la fiesta entra con <b>su usuario y contraseña</b> en su computadora: la página sube sola lo que preparó.</p><div class="acciones">
+        <button class="bt oro" data-m="solo">✔ Solo conectar (no subir nada)</button>
+        ${hayLocal() ? `<button class="bt" data-m="subir">⬆ Subir lo de esta computadora</button>` : ''}
         ${anterior ? `<button class="bt ${hayLocal() ? '' : 'oro'}" data-m="base" data-desde="${esc(anterior)}">📋 Empezar ${esc(r.anio)} con la base de ${esc(anterior)}</button>` : ''}
-        ${!hayLocal() && !anterior ? '<span class="ayuda">No hay nada que guardar todavía en esta computadora.</span>' : ''}</div>`;
+        </div>`;
     }
     paso.innerHTML = html;
     $('#nbAnio', paso).onchange = async e => {
@@ -338,6 +341,7 @@ function panelNube(c) {
     if (Nube.activa()) {
       const e = Nube.estado(), ult = Nube.ultimoGuardado();
       c.innerHTML = `<p class="etiqueta-ok">✔ Esta computadora guarda todo en GitHub, en la fiesta de <b>${esc(Nube.anio())}</b>.</p>
+        ${Nube.esperandoFiesta() ? `<p class="ayuda">⏳ Todavía nadie subió la fiesta de ${esc(Nube.anio())}. Crea los usuarios en ⚙️ → Usuarios; quien la preparó entra con su usuario y contraseña en su computadora y se sube sola. Aquí aparecerá automáticamente. (Los usuarios ya se guardan.)</p>` : ''}
         <p class="ayuda">Se guarda solo unos segundos después de cada cambio, y también con el botón 💾 de la barra de abajo (o Ctrl+S).
         ${ult ? 'Último guardado: ' + new Date(ult).toLocaleString('es-EC') + '.' : ''} ${e === 'error' ? '<br><b style="color:#ff8a80">⚠ ' + esc(Nube.error()) + '</b>' : ''}</p>
         <p class="ayuda">Archivos cifrados en <code>${esc(R.repo)}/${esc(R.base)}/</code></p>
@@ -501,24 +505,34 @@ const Acceso = (() => {
       ev.preventDefault();
       const b = $('#bIn'); b.disabled = true; b.textContent = 'Verificando…';
       const usu = $('#aUsu').value, cla = $('#aCla').value;
-      const u = usuarios().find(x => x.usuario === norm(usu));
-      const ok = u && await derivar(cla, u.sal) === u.hash;
-      if (ok) { terminar(u); return; }
       if (!Nube.activa()) {
-        // computadora todavía no conectada: con el usuario y la contraseña se conecta sola y trae todo de GitHub
+        // computadora todavía no conectada: con el usuario y la contraseña se conecta sola a GitHub
         b.textContent = 'Buscando la fiesta guardada…';
         try {
           const clave = await Nube.claveDeUsuario(usu, cla);
           if (clave) {
-            if (localStorage.getItem('fiesta.config') || localStorage.getItem('fiesta.usuarios'))
+            const r = await Nube.revisar(clave);
+            const tengoFiesta = !!localStorage.getItem('fiesta.config');
+            let modo = 'bajar';
+            if (r.vacia && tengoFiesta) {
+              modo = confirm(`En GitHub todavía no está la fiesta de ${r.anio}.\n\n¿Subir la fiesta preparada en esta computadora (configuración, nominaciones, fotos, lista del Excel y registros)?`) ? 'unirse' : 'bajar';
+            }
+            if (modo === 'bajar' && tengoFiesta)
               descargar('fiesta-respaldo-de-esta-computadora.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
-            b.textContent = 'Trayendo la fiesta…';
-            await Nube.conectar(clave, null, 'bajar');
+            b.textContent = modo === 'unirse' ? 'Subiendo la fiesta a GitHub…' : 'Trayendo la fiesta…';
+            await Nube.conectar(clave, r.anio, modo);
             const u2 = usuarios().find(x => x.usuario === norm(usu));
-            if (u2 && await derivar(cla, u2.sal) === u2.hash) { abrirSesion(u2); aviso('Listo ✔ Esta computadora ya guarda en GitHub'); setTimeout(() => location.reload(), 900); return; }
+            if (u2 && await derivar(cla, u2.sal) === u2.hash) {
+              abrirSesion(u2);
+              aviso(modo === 'unirse' ? 'Listo ✔ Tu fiesta quedó guardada en GitHub' : 'Listo ✔ Esta computadora ya guarda en GitHub');
+              setTimeout(() => location.reload(), 1200); return;
+            }
           }
-        } catch (er) { aviso(er.message, true, 9000); }
+        } catch (er) { aviso(er.message, true, 9000); b.disabled = false; b.textContent = 'Entrar'; return; }
       }
+      const u = usuarios().find(x => x.usuario === norm(usu));
+      const ok = u && await derivar(cla, u.sal) === u.hash;
+      if (ok) { terminar(u); return; }
       await new Promise(r => setTimeout(r, 1200));
       b.disabled = false; b.textContent = 'Entrar'; $('#aCla').value = '';
       aviso('Usuario o contraseña incorrectos', true);

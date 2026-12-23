@@ -124,7 +124,7 @@ const Nube = (() => {
     if (!a) return { k, tok: null, existe: false };
     let tok;
     try { tok = (await descifrar(a.c, k)).token; } catch (e) { throw new Error('La clave de guardado no es la correcta'); }
-    return { k, tok, existe: true };
+    return { k, tok, existe: true, anio: /^\d{4}$/.test(String(a.anio || '')) ? String(a.anio) : '' };
   }
   async function probarToken(tok) {
     const r = await fetch(`${API}/repos/${REPO.duenio}/${REPO.repo}`, { headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + tok }, cache: 'no-store' });
@@ -159,6 +159,9 @@ const Nube = (() => {
   }
 
   /* ---------- leer todo lo del año ---------- */
+  function revisarSolo(docs) {
+    if (conf && conf.solo && docs.config) { delete conf.solo; localStorage.setItem(CLAVE_CONF, JSON.stringify(conf)); }
+  }
   async function leerTodo(anio) {
     const docs = {};
     const traer = async (doc, p) => {
@@ -222,6 +225,7 @@ const Nube = (() => {
     try {
       await preparar();
       for (const doc of [...pendientes]) {
+        if (conf.solo && doc !== 'usuarios') { pendientes.delete(doc); continue; }
         const k = claveDeDoc(doc), txt = localStorage.getItem(k);
         if (!txt) { pendientes.delete(doc); continue; }
         const p = rutaDoc(doc, conf.anio), t = Date.now();
@@ -258,6 +262,7 @@ const Nube = (() => {
   function alGuardar(clave) {
     if (!activa()) return;
     const doc = docDeClave(clave); if (!doc) return;
+    if (conf.solo && doc !== 'usuarios') return;
     const txt = localStorage.getItem(clave);
     if (txt && est[doc] && est[doc].h === hash(txt)) return;
     pendientes.add(doc);
@@ -282,7 +287,7 @@ const Nube = (() => {
     if (!activa()) return;
     try {
       await Promise.race([preparar(), espera(12000).then(() => { throw new Error('tiempo'); })]);
-      const docs = await leerTodo(conf.anio);
+      const docs = await leerTodo(conf.anio); revisarSolo(docs);
       const todos = new Set([...Object.keys(docs), ...Object.keys(localStorage).map(docDeClave).filter(Boolean)]);
       for (const doc of todos) conciliar(doc, docs[doc] || null);
       for (const doc of todos) if (doc.startsWith('datos_')) {
@@ -310,7 +315,7 @@ const Nube = (() => {
         if (ultimo === ultimoCommit) return;
         const primera = !ultimoCommit; ultimoCommit = ultimo;
         if (primera) return;
-        const docs = await leerTodo(conf.anio);
+        const docs = await leerTodo(conf.anio); revisarSolo(docs);
         for (const [doc, r] of Object.entries(docs)) {
           if (r.por === DISPOSITIVO && est[doc]?.sha === r.sha) continue;
           if (conciliar(doc, r)) alCambiar(doc);
@@ -330,7 +335,8 @@ const Nube = (() => {
     if (!a.existe) return { primeraVez: true };
     llave = a.k; token = a.tok;
     const anios = (await listar(REPO.base)).filter(f => f.type === 'dir' && /^\d{4}$/.test(f.name)).map(f => f.name).sort();
-    const elegido = anio || anios[anios.length - 1] || String(new Date().getFullYear());
+    const ultimo = [anios[anios.length - 1] || '', a.anio || ''].sort().pop();
+    const elegido = anio || ultimo || String(new Date().getFullYear());
     const docs = await leerTodo(elegido);
     return { primeraVez: false, anios, anio: elegido, docs, vacia: !docs.config };
   }
@@ -406,8 +412,19 @@ const Nube = (() => {
     const r = await revisar(clave, anio);
     if (r.primeraVez) throw new Error('Primero hay que configurar el guardado en GitHub');
     est = {};
-    for (const k of Object.keys(localStorage)) if (modo !== 'subir' && docDeClave(k)) localStorage.removeItem(k);
-    if (modo === 'subir') {
+    const conservar = modo === 'subir' || modo === 'unirse' || modo === 'solo';
+    for (const k of Object.keys(localStorage)) if (!conservar && docDeClave(k)) localStorage.removeItem(k);
+    if (modo === 'solo') {
+      // el Administrador solo conecta: no sube la fiesta de esta computadora, solo los usuarios
+      if (r.docs.usuarios) aplicarLocal('usuarios', r.docs.usuarios.obj, r.docs.usuarios.t, r.docs.usuarios.sha);
+      else if (localStorage.getItem('fiesta.usuarios')) pendientes.add('usuarios');
+      for (const [doc, v] of Object.entries(r.docs)) if (doc !== 'usuarios') aplicarLocal(doc, v.obj, v.t, v.sha);
+    } else if (modo === 'unirse') {
+      // quien preparó la fiesta: sube su configuración y registros, y toma los usuarios de GitHub
+      for (const k of Object.keys(localStorage)) { const doc = docDeClave(k); if (doc && doc !== 'usuarios') pendientes.add(doc); }
+      for (const [doc, v] of Object.entries(r.docs)) est[doc] = { t: 0, h: '', sha: v.sha };
+      if (r.docs.usuarios) aplicarLocal('usuarios', r.docs.usuarios.obj, r.docs.usuarios.t, r.docs.usuarios.sha);
+    } else if (modo === 'subir') {
       for (const k of Object.keys(localStorage)) { const doc = docDeClave(k); if (doc) pendientes.add(doc); }
       for (const [doc, v] of Object.entries(r.docs)) est[doc] = { t: 0, h: '', sha: v.sha };
       for (const [doc, v] of Object.entries(r.docs)) if (doc.startsWith('datos_')) {
@@ -426,6 +443,12 @@ const Nube = (() => {
       }
     }
     conf = { clave, anio: anio || r.anio };
+    if (modo === 'solo' && !r.docs.config) conf.solo = true;
+    if (modo === 'solo' || modo === 'base') {
+      // se anota el año en uso para que las demás computadoras entren directo a ese año
+      try { const f = await leerArchivo(RUTA_ACCESO()); if (f && f.json.anio !== conf.anio) await escribirArchivo(RUTA_ACCESO(), Object.assign({}, f.json, { anio: conf.anio }), f.sha, 'Fiesta: año en uso ' + conf.anio); }
+      catch (e) { console.warn('Año en uso:', e.message); }
+    }
     localStorage.setItem(CLAVE_CONF, JSON.stringify(conf));
     guardarEst(); recordarPendientes();
     if (pendientes.size) { if (!(await subir())) throw new Error(ultimoError || 'No se pudo guardar en GitHub'); }
@@ -439,7 +462,7 @@ const Nube = (() => {
 
   return {
     activa, anio: anioActual, estado: () => estado, ultimoGuardado: () => ultimoGuardado, error: () => ultimoError,
-    sinGuardar: () => pendientes.size, repo: () => REPO,
+    sinGuardar: () => pendientes.size, repo: () => REPO, esperandoFiesta: () => !!(conf && conf.solo),
     alGuardar, sincronizarInicio, escuchar, revisar, configurar, conectar, desconectar, subirAhora: subir,
     hayUsuariosGuardados, claveDeUsuario, actualizarLlaves
   };
