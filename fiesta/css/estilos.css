@@ -296,3 +296,10 @@ body.solo-portada #escena { min-height: 100vh; display: flex; align-items: cente
 .dock .guardar.pendiente { background: var(--acento); color: #111; font-weight: 700; }
 .dock .guardar.error { color: #ff8a80; }
 .dock .guardar.guardado { color: #a5d6a7; }
+
+/* ---------- pie de página: copyright y autor ---------- */
+.pie { position: fixed; left: 1.4vw; bottom: 1.2vh; z-index: 30; max-width: 60vw; font-size: clamp(10px, 1.05vmin, 14px);
+  color: var(--suave); opacity: .7; letter-spacing: .02em; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+body.movil .pie { position: static; display: block; max-width: none; text-align: center; padding: 0 5vw 6vw; margin-top: -6vw; font-size: 11px; line-height: 1.5; }
+@media print { .pie { position: static; } }
+body:has(.dock.visible) .pie { opacity: 0; transition: opacity .25s; }
