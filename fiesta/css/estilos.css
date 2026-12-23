@@ -289,3 +289,10 @@ body.solo-portada #escena { min-height: 100vh; display: flex; align-items: cente
   border: 1px solid var(--borde); background: rgba(0,0,0,.35); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
   opacity: .28; transition: opacity .3s; }
 .pt-ingresar:hover, .pt-ingresar:focus-visible { opacity: 1; }
+
+/* ---------- botón de guardado en la barra ---------- */
+.dock .guardar { width: auto; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.dock .guardar.apagada { color: #ffcc80; }
+.dock .guardar.pendiente { background: var(--acento); color: #111; font-weight: 700; }
+.dock .guardar.error { color: #ff8a80; }
+.dock .guardar.guardado { color: #a5d6a7; }
