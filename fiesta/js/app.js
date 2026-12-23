@@ -301,7 +301,7 @@ function panelNube(c) {
     try {
       if ((modo === 'bajar' || modo === 'base') && hayLocal()) descargar('fiesta-respaldo-de-esta-computadora.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
       paso.innerHTML = '<p class="ayuda">' + ({ solo: 'Conectando…', subir: 'Guardando en GitHub…', bajar: 'Trayendo de GitHub…', base: 'Preparando el año nuevo…' }[modo]) + '</p>';
-      await Nube.conectar(clave, anio, modo, desde);
+      await Nube.conectar(clave, anio, modo, desde, { abrir: true });
       aviso({ solo: 'Listo ✔ Conectado. Ahora crea los usuarios en ⚙️ → Usuarios', subir: 'Listo ✔ Todo quedó guardado en GitHub', bajar: 'Listo ✔ Se cargó lo guardado en GitHub', base: `Listo ✔ ${anio} empieza con la base de ${desde}` }[modo]);
       setTimeout(() => location.reload(), 1500);
     } catch (er) { paso.innerHTML = errorNube(er); }
@@ -310,6 +310,7 @@ function panelNube(c) {
   const opciones = (paso, clave, r) => {
     const anterior = r.anios.filter(a => a < r.anio).pop() || r.anios.filter(a => a !== r.anio).pop();
     let html = `<p class="ayuda">Años guardados: <b>${r.anios.length ? r.anios.map(esc).join(', ') : 'ninguno todavía'}</b>.</p>
+      <p class="ayuda">📅 <b>Año abierto para todos:</b> ${r.abierto ? esc(r.abierto) : 'ninguno todavía'}. Solo el Administrador lo elige aquí; todas las computadoras trabajan y guardan en ese año y se cambian solas cuando lo cambias.</p>
       <div class="campo"><label for="nbAnio">Año de la fiesta (opcional: si no lo cambias se usa ${esc(r.anio)})</label>
         <input type="number" class="txt" id="nbAnio" min="2020" max="2100" value="${esc(r.anio)}" style="max-width:140px"></div>`;
     if (!r.vacia) {
@@ -340,7 +341,7 @@ function panelNube(c) {
   const pintar = () => {
     if (Nube.activa()) {
       const e = Nube.estado(), ult = Nube.ultimoGuardado();
-      c.innerHTML = `<p class="etiqueta-ok">✔ Esta computadora guarda todo en GitHub, en la fiesta de <b>${esc(Nube.anio())}</b>.</p>
+      c.innerHTML = `<p class="etiqueta-ok">✔ Esta computadora guarda todo en GitHub, en la fiesta de <b>${esc(Nube.anio())}</b> (año abierto para todos).</p>
         ${Nube.esperandoFiesta() ? `<p class="ayuda">⏳ Todavía nadie subió la fiesta de ${esc(Nube.anio())}. Crea los usuarios en ⚙️ → Usuarios; quien la preparó entra con su usuario y contraseña en su computadora y se sube sola. Aquí aparecerá automáticamente. (Los usuarios ya se guardan.)</p>` : ''}
         <p class="ayuda">Se guarda solo unos segundos después de cada cambio, y también con el botón 💾 de la barra de abajo (o Ctrl+S).
         ${ult ? 'Último guardado: ' + new Date(ult).toLocaleString('es-EC') + '.' : ''} ${e === 'error' ? '<br><b style="color:#ff8a80">⚠ ' + esc(Nube.error()) + '</b>' : ''}</p>
@@ -1110,7 +1111,7 @@ const Pantalla = (() => {
       const t = { apagada: ['💾 Solo en esta computadora', 'Los cambios NO se guardan en GitHub: un Administrador debe conectar el guardado (⚙️ → Conexión)'],
         pendiente: ['💾 Guardar', 'Hay cambios sin guardar: clic para guardarlos ahora en GitHub (Ctrl+S)'],
         guardando: ['💾 Guardando…', 'Guardando en GitHub'],
-        guardado: ['✔ Guardado', 'Todo está guardado en GitHub (' + Nube.anio() + ')'],
+        guardado: ['✔ Guardado ' + Nube.anio(), 'Todo está guardado en GitHub, en la fiesta de ' + Nube.anio()],
         error: ['⚠ No se guardó', 'No se pudo guardar en GitHub: ' + Nube.error() + '. Clic para reintentar.'] }[e] || ['💾', ''];
       n.textContent = t[0]; n.title = t[1];
       n.className = 'guardar ' + e;
@@ -1119,6 +1120,7 @@ const Pantalla = (() => {
 
   /* ---------- cambios que llegan de otras computadoras ---------- */
   function cambioNube(doc) {
+    if (doc === 'anio') { aviso('📅 El Administrador abrió la fiesta de ' + Nube.anio() + '. Cargando…', false, 4000); setTimeout(() => location.reload(), 2500); return; }
     if (doc === 'config') {
       const antes = cfg.codigo;
       cfg = fusionar(base(), LS.get(CLAVE_CFG, null));

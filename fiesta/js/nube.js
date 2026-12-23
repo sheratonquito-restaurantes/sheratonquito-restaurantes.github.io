@@ -287,6 +287,8 @@ const Nube = (() => {
     if (!activa()) return;
     try {
       await Promise.race([preparar(), espera(12000).then(() => { throw new Error('tiempo'); })]);
+      const abierto = await anioAbierto();
+      if (abierto && abierto !== conf.anio) await cambiarAnio(abierto);
       const docs = await leerTodo(conf.anio); revisarSolo(docs);
       const todos = new Set([...Object.keys(docs), ...Object.keys(localStorage).map(docDeClave).filter(Boolean)]);
       for (const doc of todos) conciliar(doc, docs[doc] || null);
@@ -298,6 +300,23 @@ const Nube = (() => {
       if (pendientes.size) programarSubida(3000);
       else actualizarLlaves().catch(e => console.warn('Accesos de usuarios:', e.message));
     } catch (e) { ultimoError = e.message; ponerEstado('error'); console.warn('Guardado:', e.message); }
+  }
+
+  /* ---------- el Administrador abrió otro año: esta computadora se cambia sola ---------- */
+  async function anioAbierto() {
+    const f = await leerArchivo(RUTA_ACCESO());
+    const a = f && f.json && String(f.json.anio || '');
+    return /^\d{4}$/.test(a) ? a : '';
+  }
+  async function cambiarAnio(nuevo) {
+    if (pendientes.size) await subir();                    // lo pendiente se guarda en el año anterior
+    for (const k of Object.keys(localStorage)) { const d = docDeClave(k); if (d && d !== 'usuarios') localStorage.removeItem(k); }
+    for (const d of Object.keys(est)) if (d !== 'usuarios') delete est[d];
+    pendientes.clear(); recordarPendientes();
+    conf.anio = nuevo; delete conf.solo; localStorage.setItem(CLAVE_CONF, JSON.stringify(conf));
+    const docs = await leerTodo(nuevo);
+    for (const [doc, v] of Object.entries(docs)) aplicarLocal(doc, v.obj, v.t, v.sha);
+    guardarEst();
   }
 
   /* ---------- revisar cada 30 s si otra computadora guardó algo ---------- */
@@ -315,6 +334,8 @@ const Nube = (() => {
         if (ultimo === ultimoCommit) return;
         const primera = !ultimoCommit; ultimoCommit = ultimo;
         if (primera) return;
+        const abierto = await anioAbierto();
+        if (abierto && abierto !== conf.anio) { await cambiarAnio(abierto); alCambiar('anio'); return; }
         const docs = await leerTodo(conf.anio); revisarSolo(docs);
         for (const [doc, r] of Object.entries(docs)) {
           if (r.por === DISPOSITIVO && est[doc]?.sha === r.sha) continue;
@@ -335,10 +356,10 @@ const Nube = (() => {
     if (!a.existe) return { primeraVez: true };
     llave = a.k; token = a.tok;
     const anios = (await listar(REPO.base)).filter(f => f.type === 'dir' && /^\d{4}$/.test(f.name)).map(f => f.name).sort();
-    const ultimo = [anios[anios.length - 1] || '', a.anio || ''].sort().pop();
-    const elegido = anio || ultimo || String(new Date().getFullYear());
+    // el año lo decide el Administrador ("año abierto", anotado en acceso.json); todas las computadoras usan ese
+    const elegido = anio || a.anio || anios[anios.length - 1] || String(new Date().getFullYear());
     const docs = await leerTodo(elegido);
-    return { primeraVez: false, anios, anio: elegido, docs, vacia: !docs.config };
+    return { primeraVez: false, anios, anio: elegido, abierto: a.anio || '', docs, vacia: !docs.config };
   }
   // Primera vez: el Administrador pega el permiso de GitHub (token); queda guardado cifrado en el repositorio.
   async function configurar(clave, tok) {
@@ -408,7 +429,7 @@ const Nube = (() => {
   }
   // modo 'subir': lo de esta computadora pasa a GitHub.  'bajar': lo de GitHub reemplaza lo de aquí.
   // 'base': empieza el año nuevo copiando la configuración del año indicado en desde.
-  async function conectar(clave, anio, modo, desde) {
+  async function conectar(clave, anio, modo, desde, opciones = {}) {
     const r = await revisar(clave, anio);
     if (r.primeraVez) throw new Error('Primero hay que configurar el guardado en GitHub');
     est = {};
@@ -444,7 +465,7 @@ const Nube = (() => {
     }
     conf = { clave, anio: anio || r.anio };
     if (modo === 'solo' && !r.docs.config) conf.solo = true;
-    if (modo === 'solo' || modo === 'base') {
+    if (opciones.abrir || modo === 'solo' || modo === 'base') {
       // se anota el año en uso para que las demás computadoras entren directo a ese año
       try { const f = await leerArchivo(RUTA_ACCESO()); if (f && f.json.anio !== conf.anio) await escribirArchivo(RUTA_ACCESO(), Object.assign({}, f.json, { anio: conf.anio }), f.sha, 'Fiesta: año en uso ' + conf.anio); }
       catch (e) { console.warn('Año en uso:', e.message); }
