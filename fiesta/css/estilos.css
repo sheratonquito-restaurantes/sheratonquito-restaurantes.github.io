@@ -297,9 +297,38 @@ body.solo-portada #escena { min-height: 100vh; display: flex; align-items: cente
 .dock .guardar.error { color: #ff8a80; }
 .dock .guardar.guardado { color: #a5d6a7; }
 
-/* ---------- pie de página: copyright y autor ---------- */
-.pie { position: fixed; left: 1.4vw; bottom: 1.2vh; z-index: 30; max-width: 60vw; font-size: clamp(10px, 1.05vmin, 14px);
-  color: var(--suave); opacity: .7; letter-spacing: .02em; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-body.movil .pie { position: static; display: block; max-width: none; text-align: center; padding: 0 5vw 6vw; margin-top: -6vw; font-size: 11px; line-height: 1.5; }
-@media print { .pie { position: static; } }
-body:has(.dock.visible) .pie { opacity: 0; transition: opacity .25s; }
+/* ---------- pie de página: copyright y autor (siempre visible, centrado) ---------- */
+.pie { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; text-align: center; pointer-events: none;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); font-size: clamp(10px, 1.3vmin, 14px); line-height: 1.4;
+  color: var(--suave); letter-spacing: .03em; text-shadow: 0 1px 3px rgba(0,0,0,.8);
+  background: linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,0)); }
+.pie .sep { opacity: .6; margin: 0 .4em; }
+.dock { bottom: calc(1.6vh + 30px); }
+.pt-ingresar { bottom: 40px !important; }
+#escena { padding-bottom: calc(4vh + 26px); }
+body.movil #escena { padding-bottom: calc(10vw + 48px); }
+@media (max-width: 700px) {
+  .pie { font-size: 10.5px; }
+  .pie .sep.corta { display: block; height: 0; overflow: hidden; margin: 0; }
+  .dock { bottom: 50px; }
+  .pt-ingresar { bottom: 52px !important; }
+}
+
+/* ---------- pantallas verticales (tablet o celular en vertical) ---------- */
+@media (max-aspect-ratio: 1/1) {
+  body:not(.movil) .bv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; text-align: center; overflow: hidden; }
+  body:not(.movil) .bv-izq { display: contents; }
+  body:not(.movil) .bv-logo { align-self: center; max-height: 9vh; order: 0; }
+  body:not(.movil) .bv-sub, body:not(.movil) .bv-titulo, body:not(.movil) .bv-msg { order: 1; }
+  body:not(.movil) .bv-titulo { font-size: clamp(34px, 11vw, 110px); }
+  body:not(.movil) .bv-msg { max-width: 34ch; }
+  body:not(.movil) .bv-der { order: 2; gap: 1.4vh; }
+  body:not(.movil) .bv .qr-caja { width: min(62vw, 34vh); height: min(62vw, 34vh); }
+  body:not(.movil) .bv-bienvenida { order: 3; min-height: 0; }
+  body:not(.movil) .chips { order: 4; justify-content: center; max-height: 12vh; }
+}
+@media (max-width: 520px) {
+  .pt-sub, .bv-sub { letter-spacing: .18em; font-size: 13px; }
+  .pt-titulo { font-size: clamp(34px, 12vw, 60px); }
+  .pt-logo { width: 46vw; }
+}
