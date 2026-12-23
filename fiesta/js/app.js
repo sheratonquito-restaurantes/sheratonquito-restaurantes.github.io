@@ -293,50 +293,90 @@ function respaldoLocal() {
   const cfgL = LS.get('fiesta.config', null);
   return { app: 'fiesta-anual', version: 2, cfg: cfgL, datos: cfgL ? LS.get('fiesta.datos.' + cfgL.codigo, null) : null, usuarios: LS.get('fiesta.usuarios', []) };
 }
-function panelNube(c, { oscuro = false } = {}) {
+function panelNube(c) {
+  const R = Nube.repo();
+  const hayLocal = () => !!(localStorage.getItem('fiesta.config') || localStorage.getItem('fiesta.usuarios'));
+  const anioHoy = String(new Date().getFullYear());
+  const hacer = async (paso, clave, anio, modo, desde) => {
+    try {
+      if (modo !== 'subir' && hayLocal()) descargar('fiesta-respaldo-de-esta-computadora.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
+      paso.innerHTML = '<p class="ayuda">' + ({ subir: 'Guardando en GitHub…', bajar: 'Trayendo de GitHub…', base: 'Preparando el año nuevo…' }[modo]) + '</p>';
+      await Nube.conectar(clave, anio, modo, desde);
+      aviso({ subir: 'Listo ✔ Todo quedó guardado en GitHub', bajar: 'Listo ✔ Se cargó lo guardado en GitHub', base: `Listo ✔ ${anio} empieza con la base de ${desde}` }[modo]);
+      setTimeout(() => location.reload(), 1500);
+    } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 7000); }
+  };
+  const opciones = (paso, clave, r) => {
+    const anterior = r.anios.filter(a => a < r.anio).pop() || r.anios.filter(a => a !== r.anio).pop();
+    let html = `<p class="ayuda">Años guardados: <b>${r.anios.length ? r.anios.map(esc).join(', ') : 'ninguno todavía'}</b>.</p>
+      <div class="campo"><label for="nbAnio">Año que se va a usar</label>
+        <input type="number" class="txt" id="nbAnio" min="2020" max="2100" value="${esc(r.anio)}" style="max-width:140px"></div>`;
+    if (!r.vacia) {
+      html += `<p class="ayuda">En GitHub ya está guardada la fiesta de <b>${esc(r.anio)}</b>.</p>
+        <div class="acciones"><button class="bt oro" data-m="bajar">⬇ Usar lo guardado de ${esc(r.anio)}${hayLocal() ? ' (antes se descarga una copia de esta computadora)' : ''}</button>
+        ${hayLocal() ? '<button class="bt rojo" data-m="subir">⬆ Reemplazar con lo de esta computadora</button>' : ''}</div>`;
+    } else {
+      html += `<p class="ayuda">Todavía no hay nada guardado para <b>${esc(r.anio)}</b>.</p><div class="acciones">
+        ${hayLocal() ? `<button class="bt oro" data-m="subir">⬆ Guardar en ${esc(r.anio)} lo de esta computadora</button>` : ''}
+        ${anterior ? `<button class="bt ${hayLocal() ? '' : 'oro'}" data-m="base" data-desde="${esc(anterior)}">📋 Empezar ${esc(r.anio)} con la base de ${esc(anterior)}</button>` : ''}
+        ${!hayLocal() && !anterior ? '<span class="ayuda">No hay nada que guardar todavía en esta computadora.</span>' : ''}</div>`;
+    }
+    paso.innerHTML = html;
+    $('#nbAnio', paso).onchange = async e => {
+      const a = String(e.target.value).trim(); if (!/^\d{4}$/.test(a)) return;
+      paso.innerHTML = '<p class="ayuda">Revisando…</p>';
+      try { opciones(paso, clave, await Nube.revisar(clave, a)); } catch (er) { paso.innerHTML = ''; aviso(er.message, true); }
+    };
+    paso.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+      const m = b.dataset.m, anio = r.anio;
+      if (m === 'subir' && !r.vacia && !confirm(`Se reemplazará lo guardado de ${anio} por lo de esta computadora (los registros y votos se suman). ¿Continuar?`)) return;
+      hacer(paso, clave, anio, m, b.dataset.desde);
+    });
+  };
   const pintar = () => {
     if (Nube.activa()) {
-      c.innerHTML = `<p class="etiqueta-ok">✔ Esta computadora guarda todo en la nube (${esc(Nube.url())}).</p>
-        <p class="ayuda">La configuración, los usuarios, los registros y los votos se guardan solos y se ven igual en todas las computadoras conectadas.</p>
-        <div class="acciones"><button class="bt" id="nbSubir">☁️ Guardar ahora</button><button class="bt rojo" id="nbDesc">Desconectar esta computadora</button></div>`;
-      $('#nbSubir', c).onclick = async () => { await Nube.subirAhora(); aviso(Nube.estado() === 'error' ? 'No se pudo guardar en la nube' : 'Guardado en la nube ✔', Nube.estado() === 'error'); };
+      const e = Nube.estado(), ult = Nube.ultimoGuardado();
+      c.innerHTML = `<p class="etiqueta-ok">✔ Esta computadora guarda todo en GitHub, en la fiesta de <b>${esc(Nube.anio())}</b>.</p>
+        <p class="ayuda">Se guarda solo unos segundos después de cada cambio, y también con el botón 💾 de la barra de abajo (o Ctrl+S).
+        ${ult ? 'Último guardado: ' + new Date(ult).toLocaleString('es-EC') + '.' : ''} ${e === 'error' ? '<br><b style="color:#ff8a80">⚠ ' + esc(Nube.error()) + '</b>' : ''}</p>
+        <p class="ayuda">Archivos cifrados en <code>${esc(R.repo)}/${esc(R.base)}/</code></p>
+        <div class="acciones"><button class="bt oro" id="nbSubir">💾 Guardar ahora</button>
+          <button class="bt" id="nbAnio">📅 Cambiar de año / año nuevo</button>
+          <button class="bt rojo" id="nbDesc">Desconectar esta computadora</button></div><div id="nbPaso"></div>`;
+      $('#nbSubir', c).onclick = async () => { const ok = await Nube.subirAhora(); aviso(ok ? 'Guardado en GitHub ✔' : 'No se pudo guardar: ' + Nube.error(), !ok); pintar(); };
+      $('#nbAnio', c).onclick = async () => {
+        const paso = $('#nbPaso', c), clave = JSON.parse(localStorage.getItem('fiesta.nube') || '{}').clave;
+        if (Nube.sinGuardar()) { const ok = await Nube.subirAhora(); if (!ok) { aviso('Primero hay que guardar los cambios pendientes', true); return; } }
+        paso.innerHTML = '<p class="ayuda">Revisando…</p>';
+        try { const sig = String(Math.max(Number(Nube.anio()) + 1, Number(anioHoy))); opciones(paso, clave, await Nube.revisar(clave, sig)); }
+        catch (er) { paso.innerHTML = ''; aviso(er.message, true); }
+      };
       $('#nbDesc', c).onclick = () => {
-        if (!confirm('¿Desconectar esta computadora de la nube? Lo de la nube NO se borra; esta computadora deja de recibir y enviar cambios.')) return;
+        if (!confirm('¿Desconectar esta computadora del guardado en GitHub? Lo guardado en GitHub NO se borra.')) return;
         Nube.desconectar(); pintar();
       };
       return;
     }
-    c.innerHTML = `<div class="campo"><label for="nbUrl">Dirección de la base de datos (Firebase)</label>
-        <input type="url" class="txt" id="nbUrl" placeholder="https://fiesta-sheraton-default-rtdb.firebaseio.com" autocomplete="off"></div>
-      <div class="campo"><label for="nbClave">Clave de la nube (mínimo 10 caracteres; la misma en todas las computadoras)</label>
+    c.innerHTML = `<div class="campo"><label for="nbClave">Clave de guardado (la misma en todas las computadoras, mínimo 10 caracteres)</label>
         <input type="password" class="txt" id="nbClave" autocomplete="off"></div>
-      <div class="acciones"><button class="bt oro" id="nbCon">☁️ Conectar</button></div>
+      <div class="acciones"><button class="bt oro" id="nbCon">💾 Conectar</button></div>
       <div id="nbPaso"></div>`;
     $('#nbCon', c).onclick = async () => {
-      const url = $('#nbUrl', c).value, clave = $('#nbClave', c).value, paso = $('#nbPaso', c);
-      paso.innerHTML = '<p class="ayuda">Revisando la nube…</p>';
-      let r; try { r = await Nube.revisar(url, clave); } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 6000); return; }
-      const hayLocal = !!(localStorage.getItem('fiesta.config') || localStorage.getItem('fiesta.usuarios'));
-      const hacer = async modo => {
-        try {
-          if (modo === 'bajar' && hayLocal) descargar('fiesta-respaldo-antes-de-la-nube.json', JSON.stringify(respaldoLocal(), null, 1), 'application/json');
-          paso.innerHTML = '<p class="ayuda">' + (modo === 'subir' ? 'Subiendo a la nube…' : 'Trayendo de la nube…') + '</p>';
-          await Nube.conectar({ url, clave }, modo);
-          aviso(modo === 'subir' ? 'Listo ✔ La fiesta de esta computadora quedó guardada en la nube' : 'Listo ✔ Se cargó la fiesta de la nube');
-          setTimeout(() => location.reload(), 1500);
-        } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 6000); }
+      const clave = $('#nbClave', c).value, paso = $('#nbPaso', c);
+      paso.innerHTML = '<p class="ayuda">Revisando GitHub…</p>';
+      let r; try { r = await Nube.revisar(clave, anioHoy); } catch (er) { paso.innerHTML = ''; aviso(er.message, true, 7000); return; }
+      if (!r.primeraVez) { opciones(paso, clave, r); return; }
+      paso.innerHTML = `<p class="ayuda"><b>Primera vez:</b> hace falta un permiso de GitHub (token) para que la página pueda guardar en el repositorio.
+        Se pega una sola vez: queda guardado cifrado con la clave de guardado y las demás computadoras solo necesitan la clave.
+        Cómo crearlo: ver la guía (LEEME.md → "Guardado en GitHub").</p>
+        <div class="campo"><label for="nbTok">Permiso de GitHub (empieza con github_pat_)</label>
+          <input type="password" class="txt" id="nbTok" autocomplete="off"></div>
+        <div class="acciones"><button class="bt oro" id="nbConf">✔ Configurar el guardado</button></div><div id="nbPaso2"></div>`;
+      $('#nbConf', paso).onclick = async () => {
+        const p2 = $('#nbPaso2', paso); p2.innerHTML = '<p class="ayuda">Probando el permiso…</p>';
+        try { await Nube.configurar(clave, $('#nbTok', paso).value); opciones(p2, clave, await Nube.revisar(clave, anioHoy)); aviso('Guardado configurado ✔'); }
+        catch (er) { p2.innerHTML = ''; aviso(er.message, true, 7000); }
       };
-      if (r.vacia) {
-        paso.innerHTML = `<p class="ayuda">No hay ninguna fiesta guardada con esa dirección y esa clave. <b>Si ya existe una, revisa la clave</b> (con otra clave no se ve).<br>Si es la primera vez, se subirá la fiesta de esta computadora: configuración, nominaciones con fotos, lista del Excel, usuarios, registros y votos.</p>
-          <div class="acciones"><button class="bt oro" id="nbS">⬆ Subir lo de esta computadora</button></div>`;
-        $('#nbS', c).onclick = () => hacer('subir');
-      } else {
-        paso.innerHTML = `<p class="ayuda">La nube ya tiene una fiesta guardada. ¿Cuál quieres usar?</p>
-          <div class="acciones"><button class="bt oro" id="nbB">⬇ Usar la de la nube${hayLocal ? ' (antes se descarga una copia de esta computadora)' : ''}</button>
-          ${hayLocal ? '<button class="bt rojo" id="nbS">⬆ Reemplazar la nube con lo de esta computadora</button>' : ''}</div>`;
-        $('#nbB', c).onclick = () => hacer('bajar');
-        const s2 = $('#nbS', c); if (s2) s2.onclick = () => { if (confirm('Se reemplazará lo que está en la nube por lo de esta computadora (los registros y votos se suman). ¿Continuar?')) hacer('subir'); };
-      }
     };
   };
   pintar();
@@ -417,7 +457,7 @@ const Acceso = (() => {
         </form>
         <p>¿Ya tienes la fiesta preparada en otra computadora?</p>
         <label class="btn sec" style="cursor:pointer">📂 Cargar respaldo<input type="file" accept=".json,application/json" id="aResp" hidden></label>
-        ${Nube.activa() ? '' : '<button class="btn sec" id="bNube">☁️ Conectar a la nube</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
+        ${Nube.activa() ? '' : '<button class="btn sec" id="bNube">💾 Traer la fiesta guardada en GitHub</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
       const bN = $('#bNube'); if (bN) bN.onclick = () => { bN.hidden = true; const p = $('#pNube'); p.hidden = false; panelNube(p); };
       $('#fAcc').onsubmit = async ev => {
         ev.preventDefault();
@@ -442,7 +482,7 @@ const Acceso = (() => {
         <button class="btn" id="bIn">Entrar</button>
       </form>
       <button class="enlace" id="bOlvide">Olvidé mi contraseña</button>
-      ${Nube.activa() ? '' : '<button class="enlace" id="bNube">☁️ Conectar esta computadora a la nube</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
+      ${Nube.activa() ? '' : '<button class="enlace" id="bNube">💾 Conectar esta computadora al guardado en GitHub</button><div class="tarj cfg-nube" id="pNube" hidden></div>'}</div>`;
     { const bN = $('#bNube'); if (bN) bN.onclick = () => { bN.hidden = true; const p = $('#pNube'); p.hidden = false; panelNube(p); }; }
     setTimeout(() => $('#aUsu')?.focus(), 50);
     $('#fAcc').onsubmit = async ev => {
@@ -926,6 +966,7 @@ const Pantalla = (() => {
     else if (acc === 'reabrir') { if (confirm('¿Volver a abrir la votación? Se borra el resultado y se siguen contando los votos.')) { delete datos.resultados[b.dataset.id]; guardarDatos(); renderNom(b.dataset.id); } }
     else if (acc === 'cerrarCapa') cerrarCapa();
     else if (acc === 'config') abrirConfig(b.dataset.tab);
+    else if (acc === 'guardar') guardarAhora();
     else if (acc === 'salir') { if (confirm('¿Cerrar la sesión?')) Acceso.salir(); }
     else if (acc === 'menu') alternarMenu();
     else if (acc === 'ir') { alternarMenu(false); ir(b.dataset.p); }
@@ -947,6 +988,7 @@ const Pantalla = (() => {
   }
   function teclado() {
     document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); guardarAhora(); return; }
       if ($('.cfg')) { if (e.key === 'Escape') cerrarConfig(); return; }
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
       Musica.desbloquear(); arrancarMusicaSiToca();
@@ -958,6 +1000,15 @@ const Pantalla = (() => {
       else if (e.key === 'c' || e.key === 'C') abrirConfig();
       else if (e.key === 'Escape') cerrarCapa();
     });
+  }
+  async function guardarAhora() {
+    if (!Nube.activa()) {
+      if (Acceso.esAdmin()) { abrirConfig('conexion'); aviso('Conecta aquí el guardado en GitHub'); }
+      else aviso('Esta computadora todavía no guarda en GitHub: pide a un Administrador que lo conecte', true, 6000);
+      return;
+    }
+    const ok = await Nube.subirAhora(); pintarEstado();
+    aviso(ok ? 'Guardado en GitHub ✔' : 'No se pudo guardar: ' + Nube.error(), !ok, 6000);
   }
   function pantallaCompleta() {
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
@@ -987,7 +1038,7 @@ const Pantalla = (() => {
       <button data-acc="siguiente" title="Pantalla siguiente (→)">▶</button>
       <button data-acc="musica" id="bMusica" title="Música (M)">🔇</button>
       <button data-acc="completa" title="Pantalla completa (F)">⛶</button>
-      <span class="estado" id="nEstado" hidden></span>
+      <button data-acc="guardar" id="nEstado" class="guardar"></button>
       <button data-acc="config" title="Configuración (C)">⚙️</button>
       <span class="estado" title="${esc(Acceso.ROLES[Acceso.sesion()?.rol] || '')}">👤 ${esc(Acceso.sesion()?.nombre || '')}</span>
       <button data-acc="salir" title="Cerrar sesión">🚪</button>`;
@@ -1014,10 +1065,13 @@ const Pantalla = (() => {
     const n = $('#nEstado');
     if (n) {
       const e = Nube.estado();
-      n.hidden = e === 'apagada';
-      n.textContent = e === 'enlinea' ? '☁️ Guardado' : e === 'error' ? '☁️ Sin nube' : '☁️ …';
-      n.title = e === 'enlinea' ? 'Todo se guarda en la nube' : e === 'error' ? 'No hay conexión con la nube: lo de esta computadora se subirá al volver' : 'Conectando con la nube';
-      n.style.color = e === 'error' ? '#ff8a80' : '';
+      const t = { apagada: ['💾 Solo en esta computadora', 'Los cambios NO se guardan en GitHub: un Administrador debe conectar el guardado (⚙️ → Conexión)'],
+        pendiente: ['💾 Guardar', 'Hay cambios sin guardar: clic para guardarlos ahora en GitHub (Ctrl+S)'],
+        guardando: ['💾 Guardando…', 'Guardando en GitHub'],
+        guardado: ['✔ Guardado', 'Todo está guardado en GitHub (' + Nube.anio() + ')'],
+        error: ['⚠ No se guardó', 'No se pudo guardar en GitHub: ' + Nube.error() + '. Clic para reintentar.'] }[e] || ['💾', ''];
+      n.textContent = t[0]; n.title = t[1];
+      n.className = 'guardar ' + e;
     }
   }
 
@@ -1313,8 +1367,8 @@ const Pantalla = (() => {
 
   function tabConexion(c) {
     const fb = Conexion.limpiarFirebase(cfg.firebase);
-    c.innerHTML = `<h3>☁️ Guardado en la nube</h3>
-      <p class="ayuda">Guarda la configuración, los usuarios, los registros y los votos en una base de datos de Firebase, <b>cifrados</b> con la clave de la nube. Así todas las computadoras conectadas ven y guardan lo mismo.</p>
+    c.innerHTML = `<h3>💾 Guardado en GitHub</h3>
+      <p class="ayuda">Guarda la configuración, las fotos, la lista del Excel, los usuarios, los registros y los ganadores en el repositorio de GitHub, <b>cifrados</b> con la clave de guardado y separados por año. Así todas las computadoras ven lo mismo y cada año sirve de base para el siguiente.</p>
       <div id="cNube"></div>
       <h3 style="margin-top:26px">Conexión con los celulares</h3>
       <p class="ayuda">Los registros y votos viajan desde los celulares hasta esta pantalla por internet.
