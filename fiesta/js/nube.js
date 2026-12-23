@@ -81,12 +81,12 @@ const Nube = (() => {
     if (r.status === 403 && tok) {
       let m = ''; try { m = (await r.json()).message || ''; } catch (e) {}
       if (/fine-grained/i.test(m) && /forbid/i.test(m)) throw new Error('La organización ' + REPO.duenio + ' no permite permisos "Fine-grained". En GitHub: organización → Settings → Personal access tokens → permitir "fine-grained personal access tokens" (o usa un token "classic" con el permiso "repo").');
-      throw new Error('GitHub no deja escribir con ese permiso (token). Revisa: 1) Resource owner = ' + REPO.duenio + ', 2) el repositorio ' + REPO.repo + ' está elegido, 3) Contents = Read and write, 4) la organización lo aprobó (organización → Settings → Personal access tokens → Pending requests).' + (m ? ' GitHub dice: "' + m + '"' : ''));
+      throw new Error('No deja guardar con ese permiso (token). Revisa: 1) Resource owner = ' + REPO.duenio + ', 2) el repositorio ' + REPO.repo + ' está elegido, 3) Contents = Read and write, 4) la organización lo aprobó (organización → Settings → Personal access tokens → Pending requests).' + (m ? ' GitHub dice: "' + m + '"' : ''));
     }
-    if (r.status === 401) throw new Error('GitHub no acepta el permiso (token): puede haber vencido. Un Administrador debe pegar uno nuevo.');
-    if (r.status === 403 && !tok) throw new Error('GitHub limitó las consultas sin permiso; intenta en unos minutos');
+    if (r.status === 401) throw new Error('El permiso de guardado (token) no sirve: puede haber vencido. Un Administrador debe pegar uno nuevo.');
+    if (r.status === 403 && !tok) throw new Error('Demasiadas consultas; intenta en unos minutos');
     if (r.status === 409 || r.status === 422) { const e = new Error('conflicto'); e.conflicto = true; throw e; }
-    if (!r.ok) throw new Error('GitHub respondió ' + r.status);
+    if (!r.ok) throw new Error('El guardado respondió con error ' + r.status);
     return r.status === 204 ? {} : r.json();
   }
   const rutaApi = p => `/repos/${REPO.duenio}/${REPO.repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}`;
@@ -101,7 +101,7 @@ const Nube = (() => {
   async function escribirArchivo(p, json, sha, mensaje) {
     const r = await gh(rutaApi(p), { metodo: 'PUT', cuerpo: { message: mensaje, content: aB64(enc.encode(JSON.stringify(json))), sha: sha || undefined, branch: REPO.rama } });
     // con un permiso que no alcanza al repositorio GitHub responde 404 al escribir
-    if (!r || !r.content) throw new Error('GitHub no deja escribir en ' + REPO.repo + ' con ese permiso (token). Revisa: Resource owner = ' + REPO.duenio + ', el repositorio elegido, Contents = Read and write, y que la organización lo haya aprobado (organización → Settings → Personal access tokens → Pending requests).');
+    if (!r || !r.content) throw new Error('No deja guardar en ' + REPO.repo + ' con ese permiso (token). Revisa: Resource owner = ' + REPO.duenio + ', el repositorio elegido, Contents = Read and write, y que la organización lo haya aprobado (organización → Settings → Personal access tokens → Pending requests).');
     return r.content.sha;
   }
   async function listar(p) { const l = await gh(rutaApi(p) + `?ref=${REPO.rama}`); return Array.isArray(l) ? l : []; }
@@ -128,7 +128,7 @@ const Nube = (() => {
   }
   async function probarToken(tok) {
     const r = await fetch(`${API}/repos/${REPO.duenio}/${REPO.repo}`, { headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + tok }, cache: 'no-store' });
-    if (r.status === 401) throw new Error('El permiso (token) de GitHub no es válido o venció');
+    if (r.status === 401) throw new Error('El permiso de guardado (token) no es válido o venció');
     if (!r.ok) throw new Error('El permiso (token) no tiene acceso al repositorio ' + REPO.repo);
     const j = await r.json();
     if (j.permissions && !j.permissions.push) throw new Error('El permiso (token) solo deja leer; necesita "Contents: Read and write"');
@@ -136,7 +136,7 @@ const Nube = (() => {
   async function preparar() {
     if (llave && token) return;
     const a = await abrirAcceso(conf.clave);
-    if (!a.existe) throw new Error('Todavía no se configuró el guardado en GitHub');
+    if (!a.existe) throw new Error('Todavía no se configuró el guardado');
     llave = a.k; token = a.tok;
   }
 
@@ -365,7 +365,7 @@ const Nube = (() => {
   async function configurar(clave, tok) {
     if (String(clave || '').length < 10) throw new Error('La clave de guardado debe tener al menos 10 caracteres');
     tok = String(tok || '').trim();
-    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tok)) throw new Error('Eso no parece un permiso (token) de GitHub: empieza con github_pat_');
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tok)) throw new Error('Eso no parece un permiso de guardado (token): empieza con github_pat_');
     await probarToken(tok);
     const k = await derivar(clave);
     const previo = await leerArchivo(RUTA_ACCESO(), tok);
@@ -431,7 +431,7 @@ const Nube = (() => {
   // 'base': empieza el año nuevo copiando la configuración del año indicado en desde.
   async function conectar(clave, anio, modo, desde, opciones = {}) {
     const r = await revisar(clave, anio);
-    if (r.primeraVez) throw new Error('Primero hay que configurar el guardado en GitHub');
+    if (r.primeraVez) throw new Error('Primero hay que configurar el guardado');
     est = {};
     const conservar = modo === 'subir' || modo === 'unirse' || modo === 'solo';
     for (const k of Object.keys(localStorage)) if (!conservar && docDeClave(k)) localStorage.removeItem(k);
