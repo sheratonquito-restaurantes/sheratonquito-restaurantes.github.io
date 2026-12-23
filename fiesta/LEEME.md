@@ -50,44 +50,45 @@ Los QR de la pantalla llevan a la dirección pública, nunca a la de administrac
 - Después, en **⚙️ → 🔐 Usuarios**, el Administrador crea a los demás y les asigna la contraseña:
   - **Administrador:** puede cambiar toda la configuración y crear usuarios.
   - **Operador:** prepara y maneja la fiesta: en ⚙️ ve General, Temática, Música, Ruletas, Nominaciones y Registrados. **No ve** Conexión, Usuarios ni Respaldo.
-- Las contraseñas se guardan **cifradas**. Con la **nube** conectada (ver abajo), los usuarios son los mismos en todas las computadoras.
+- Las contraseñas se guardan **cifradas**. Con el **guardado en GitHub** conectado (ver abajo), los usuarios son los mismos en todas las computadoras.
 - Para salir: botón **🚪** en la barra de abajo.
 
-### ☁️ Guardado en la nube (todas las computadoras ven lo mismo)
+### 💾 Guardado en GitHub (todo queda en el repositorio, año por año)
 
-Sin la nube, cada computadora guarda su fiesta solo en su navegador. Con la nube, la configuración, las fotos, la lista del Excel, los usuarios, los registros y los votos se guardan en una base de datos gratuita de Google (Firebase), **cifrados** con una "clave de la nube" que solo conocen ustedes.
+Todo lo que se prepara (configuración, nominaciones con fotos, lista del Excel, usuarios) y lo que pasa en la fiesta (registros, votos y ganadores) se guarda en este mismo repositorio, en la carpeta `fiesta/guardado/<año>/`. Los archivos están **cifrados** con una **clave de guardado**: el repositorio es público, pero sin la clave nadie puede leerlos. Cada año queda guardado y sirve de base para el siguiente.
 
-**A) Crear la base de datos (una sola vez, la hace el Administrador)**
+**A) Crear el permiso de GitHub (una vez al año, lo hace quien administra el repositorio)**
 
-1. Entra a <https://console.firebase.google.com> con una cuenta de Google del hotel → **Crear un proyecto** (por ejemplo `fiesta-sheraton`). Google Analytics no hace falta.
-2. En el menú izquierdo: **Compilación → Realtime Database → Crear base de datos** → ubicación **Estados Unidos** → **Comenzar en modo bloqueado**.
-3. Pestaña **Reglas**: borra lo que hay, pega esto y pulsa **Publicar**:
+1. En GitHub: foto de perfil → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+2. Nombre: `Fiesta anual - guardado`. Vencimiento: **1 año**.
+3. **Resource owner:** `sheratonquito-restaurantes`.
+4. **Repository access:** *Only select repositories* → `sheratonquito-restaurantes.github.io`.
+5. **Permissions → Repository permissions → Contents: Read and write** (nada más).
+6. **Generate token** y copia el texto que empieza con `github_pat_` (solo se muestra una vez). Si la organización pide aprobar el permiso, apruébalo en la configuración de la organización.
 
-   ```json
-   {
-     "rules": {
-       ".read": false,
-       ".write": false,
-       "nube":   { "$espacio": { ".read": true, ".write": true } },
-       "fiesta": { "$codigo":  { ".read": true, ".write": true } }
-     }
-   }
-   ```
+**B) Configurar el guardado (una sola vez)**
 
-4. Copia la dirección que aparece arriba en la pestaña **Datos** (termina en `firebaseio.com` o `firebasedatabase.app`).
-5. Inventa una **clave de la nube** larga (mínimo 10 caracteres, por ejemplo una frase). Guárdala bien: sin ella no se pueden leer los datos.
+1. Inventa una **clave de guardado** larga (mínimo 10 caracteres, por ejemplo una frase) y guárdala bien: sin ella no se pueden leer los datos.
+2. En la computadora donde está preparada la fiesta, como Administrador: **⚙️ → 📶 Conexión → 💾 Guardado en GitHub** → clave → **Conectar** → pega el permiso `github_pat_…` → **Configurar el guardado** → **⬆ Guardar en 2026 lo de esta computadora**.
 
-**B) Subir la fiesta que ya está preparada**
+El permiso queda guardado en el repositorio **cifrado** con la clave; las demás computadoras solo necesitan la clave.
 
-En la computadora donde se preparó todo, entrando como Administrador: **⚙️ → 📶 Conexión → ☁️ Guardado en la nube** → pega la dirección y la clave → **Conectar** → **⬆ Subir lo de esta computadora**.
+**C) Las demás computadoras (la tuya, la del proyector)**
 
-**C) Conectar las demás computadoras (la tuya, la del proyector)**
+En la portada de `/fiesta/admin/` → **🔒 Ingresar** → **💾 Conectar esta computadora al guardado en GitHub** → la clave → **⬇ Usar lo guardado**. Luego se ingresa con los usuarios guardados.
 
-En la pantalla de ingreso de `/fiesta/admin/`: **☁️ Conectar esta computadora a la nube** → la misma dirección y clave → **⬇ Usar la de la nube**. Si esa computadora tenía algo guardado, antes se descarga una copia de respaldo. Luego se ingresa con los usuarios de la nube.
+**D) Guardar**
 
-En la barra de abajo, **☁️ Guardado** indica que todo está en la nube; **☁️ Sin nube** indica que falta internet: lo de esa computadora se sube solo al volver la conexión.
+- Se guarda solo unos segundos después de cada cambio (los registros de la noche, cada 2 minutos).
+- En la barra de abajo: **💾 Guardar** (hay cambios sin guardar: clic para guardar ya, o **Ctrl+S**) · **✔ Guardado** · **⚠ No se guardó** (sin internet o permiso vencido: clic para reintentar) · **💾 Solo en esta computadora** (esa computadora no está conectada).
+- Al cerrar la página con cambios sin guardar, el navegador avisa.
 
-> La música propia (MP3) no viaja por la nube: se sube en cada computadora (⚙️ → Música).
+**E) El año siguiente**
+
+⚙️ → 📶 Conexión → **📅 Cambiar de año / año nuevo** → **📋 Empezar 2027 con la base de 2026**: copia la configuración, nominaciones, lista y usuarios del año anterior (con QR nuevos y sin registros viejos). El año anterior queda guardado tal cual para consultarlo. Recuerda crear un permiso nuevo cuando venza el anterior (paso A) y pegarlo de nuevo.
+
+> La música propia (MP3) no se guarda en GitHub: se sube en cada computadora (⚙️ → Música).
+> GitHub Pages en cuentas gratuitas no permite hacer la página privada; por eso la administración pide usuario y contraseña y todo lo guardado va cifrado.
 
 ## 3. Preparar la fiesta (en la computadora que va al proyector)
 
@@ -104,7 +105,7 @@ La primera pantalla es la **portada**: el logo del hotel al centro con el nombre
 | 🎡 Ruleta 2 | Lo mismo + **subir el Excel** con todos los nombres + no repetir a quienes ganaron en la Ruleta 1 |
 | 🏆 Nominaciones | Crear nominaciones, poner candidatos con **nombre y foto**, ordenarlas |
 | 👥 Registrados | Ver la lista, agregar a alguien a mano, quitar repetidos, descargar la lista |
-| 📶 Conexión | Estado de la conexión, Firebase (opcional) y "Empezar evento nuevo" |
+| 📶 Conexión | **Guardado en GitHub** (clave, año, año nuevo), estado de la conexión con los celulares y "Empezar evento nuevo" (solo Administrador) |
 | 💾 Respaldo | Descargar / cargar toda la configuración (para pasarla a otra computadora) |
 
 **Importante:** la configuración se guarda en el navegador de esa computadora. Si la preparas en una y proyectas en otra, usa **💾 Respaldo → Descargar** y luego **Cargar** en la otra.
@@ -182,7 +183,8 @@ js/app.js           → pantallas, ruletas, nominaciones y configuración
 js/temas.js         → las 12 temáticas (colores, adornos, música)
 js/musica.js        → música generada y efectos de sonido
 js/conexion.js      → conexión en vivo con los celulares
-js/nube.js          → guardado en la nube (Firebase), cifrado
+js/nube.js          → guardado en GitHub (cifrado, por año)
+guardado/           → (la crea la página) archivos cifrados de cada año
 js/excel.js         → lectura del Excel / CSV
 ejemplo-lista.xlsx  → ejemplo de lista para la Ruleta 2
 ```
