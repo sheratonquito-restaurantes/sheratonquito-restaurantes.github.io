@@ -175,6 +175,26 @@ body.neon .capa .nombre { text-shadow: 0 0 10px var(--acento), 0 0 30px var(--ac
 .resumen .it { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 2vmin; padding: 1.4vmin 2.4vmin; min-width: 22vmin; }
 .resumen .it .a { font-size: clamp(11px, 1.7vmin, 22px); text-transform: uppercase; letter-spacing: .15em; color: var(--acento); }
 .resumen .it .b { font-size: clamp(14px, 2.6vmin, 34px); font-weight: 800; }
+/* páginas adicionales */
+.pg { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.2vh; padding: 2vh 4vw; overflow: auto; }
+.pg-logo { max-height: 9vh; max-width: 30vw; object-fit: contain; }
+.pg-icono { font-size: clamp(36px, 9vmin, 120px); line-height: 1; animation: entrar .7s ease-out; }
+.pg-titulo { font-size: clamp(32px, 8vmin, 120px); }
+.pg-texto { max-width: 80vw; }
+.pg-texto p { font-size: clamp(16px, 3.2vmin, 44px); color: var(--suave); margin: 0 0 1.2vh; }
+.pg-lista { display: flex; flex-wrap: wrap; gap: 1.8vmin; justify-content: center; max-width: 92vw; }
+.pg-it { display: flex; align-items: center; gap: 1.6vmin; text-align: left; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 2vmin; padding: 1.4vmin 2.4vmin; min-width: 24vmin; max-width: 44vw; animation: entrar .6s ease-out both; }
+.pg-it b { display: block; font-size: clamp(15px, 2.8vmin, 38px); }
+.pg-it small { display: block; font-size: clamp(11px, 1.7vmin, 22px); color: var(--acento); text-transform: uppercase; letter-spacing: .12em; }
+.pg-num { flex: 0 0 auto; width: 5vmin; height: 5vmin; min-width: 28px; min-height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--acento); color: #111; font-weight: 900; font-size: clamp(13px, 2.4vmin, 32px); }
+.pg-vacio { color: var(--suave); font-size: clamp(14px, 2.6vmin, 34px); }
+.pg-fotos { display: flex; flex-wrap: wrap; gap: 2.4vmin; justify-content: center; max-width: 92vw; }
+.pg-fotos figure { margin: 0; width: 18vmin; min-width: 80px; animation: entrar .6s ease-out both; }
+.pg-fotos.muchas figure { width: 13vmin; }
+.pg-fotos img, .pg-sinfoto { width: 100%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; border: .5vmin solid var(--acento); display: grid; place-items: center; background: linear-gradient(135deg, var(--acento), var(--acento2)); color: #111; font-weight: 900; font-size: 6vmin; }
+.pg-fotos figcaption { margin-top: 1vh; font-weight: 700; font-size: clamp(12px, 2vmin, 28px); }
+.campo textarea.pg-ed { min-height: 110px; font-family: inherit; font-size: 14px; }
+@media (max-width: 700px) { .pg-it { max-width: 92vw; min-width: 0; width: 100%; } }
 
 /* ---------- avisos ---------- */
 #avisos { position: fixed; top: 2vh; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
