@@ -598,7 +598,8 @@ const Pantalla = (() => {
       { id: nuevoId(), titulo: 'El mejor amigo', descripcion: '¿Quién es el mejor amigo del hotel?',
         candidatos: [1, 2, 3].map(i => ({ id: nuevoId() + i, nombre: 'Candidato ' + i, foto: '' })) }
     ],
-    cierre: { titulo: '¡Gracias por celebrar con nosotros!', texto: 'Feliz Navidad y próspero Año Nuevo ✨' }
+    cierre: { titulo: '¡Gracias por celebrar con nosotros!', texto: 'Feliz Navidad y próspero Año Nuevo ✨' },
+    paginas: []   // páginas adicionales: { id, icono, titulo, subtitulo, texto, estilo, auto, fotos:[{id,foto,nombre}], despues }
   });
   const fusionar = (b, g) => {
     if (!g || typeof g !== 'object' || Array.isArray(g)) return b;
@@ -677,11 +678,19 @@ const Pantalla = (() => {
   }
 
   /* ---------- flujo de pantallas ---------- */
-  function flujo() {
+  // pantallas fijas en orden (sin las páginas adicionales)
+  function flujoBase() {
     const f = ['portada', 'bienvenida'];
     if (cfg.flujo.ruleta1) f.push('ruleta1');
     if (cfg.flujo.ruleta2) f.push('ruleta2');
     if (cfg.flujo.nominaciones) cfg.nominaciones.forEach(n => f.push('nom:' + n.id));
+    return f;
+  }
+  // cada página adicional va justo después de la pantalla que eligieron; si esa pantalla no está, va antes del cierre
+  function flujo() {
+    const base = flujoBase(), pags = cfg.paginas || [], f = [];
+    base.forEach(p => { f.push(p); pags.filter(x => x.despues === p).forEach(x => f.push('pag:' + x.id)); });
+    pags.filter(x => !base.includes(x.despues)).forEach(x => f.push('pag:' + x.id));
     f.push('fin');
     return f;
   }
@@ -691,6 +700,7 @@ const Pantalla = (() => {
     if (p === 'ruleta1') return '🎡 ' + cfg.ruleta1.titulo;
     if (p === 'ruleta2') return '🎡 ' + cfg.ruleta2.titulo;
     if (p === 'fin') return '🎉 Cierre y resumen';
+    if (p.startsWith('pag:')) { const g = (cfg.paginas || []).find(x => 'pag:' + x.id === p); return (g && g.icono || '📄') + ' ' + (g ? g.titulo || 'Página' : 'Página'); }
     const n = cfg.nominaciones.find(x => 'nom:' + x.id === p); return '🏆 ' + (n ? n.titulo : 'Nominación');
   }
   function ir(p) {
@@ -709,6 +719,7 @@ const Pantalla = (() => {
     else if (pantalla === 'bienvenida') renderBienvenida();
     else if (pantalla === 'ruleta1' || pantalla === 'ruleta2') renderRuleta(pantalla);
     else if (pantalla.startsWith('nom:')) renderNom(pantalla.slice(4));
+    else if (pantalla.startsWith('pag:')) renderPagina(pantalla.slice(4));
     else renderFin();
   }
   let tRender = null;
@@ -985,6 +996,36 @@ const Pantalla = (() => {
       botones: `<button class="btn" data-acc="cerrarCapa">Ver resultados</button><button class="btn sec" data-acc="siguiente">Continuar ▶</button>` });
   }
 
+  /* ---------- Páginas adicionales (con los colores y letras de la temática elegida) ---------- */
+  function ganadoresHastaAhora() {
+    const items = [];
+    ['ruleta1', 'ruleta2'].forEach(k => datos.ganadores[k].forEach(g => items.push({ a: g.premio || cfg[k].titulo, b: g.nombre })));
+    cfg.nominaciones.forEach(n => { const r = datos.resultados[n.id]; if (r) { const g = ganadorNom(r); if (g != null && n.candidatos[g]) items.push({ a: n.titulo, b: n.candidatos[g].nombre, foto: n.candidatos[g].foto }); } });
+    return items;
+  }
+  function renderPagina(id) {
+    const pg = (cfg.paginas || []).find(x => x.id === id);
+    if (!pg) { ir('bienvenida'); return; }
+    const lineas = String(pg.texto || '').split('\n').map(x => x.trim()).filter(Boolean);
+    let auto = '';
+    if (pg.auto === 'nominaciones') auto = cfg.nominaciones.map((n, i) => `<div class="pg-it"><span class="pg-num">${i + 1}</span><div><b>${esc(n.titulo)}</b>${n.descripcion ? `<small>${esc(n.descripcion)}</small>` : ''}</div></div>`).join('');
+    else if (pg.auto === 'ganadores') { const it = ganadoresHastaAhora(); auto = it.length ? it.map(x => `<div class="pg-it"><span class="pg-num">🏆</span><div><small>${esc(x.a)}</small><b>${esc(x.b)}</b></div></div>`).join('') : '<p class="pg-vacio">Aún no hay ganadores</p>'; }
+    const texto = !lineas.length ? '' : pg.estilo === 'texto'
+      ? `<div class="pg-texto">${lineas.map(l => `<p>${esc(l)}</p>`).join('')}</div>`
+      : `<div class="pg-lista">${lineas.map((l, i) => `<div class="pg-it"><span class="pg-num">${i + 1}</span><div><b>${esc(l)}</b></div></div>`).join('')}</div>`;
+    const fotos = (pg.fotos || []).filter(f => f.foto || f.nombre);
+    escena().innerHTML = `<section class="pg">
+      ${logoActual() ? `<img class="pg-logo" src="${logoActual()}" alt="">` : ''}
+      ${pg.icono ? `<div class="pg-icono">${esc(pg.icono)}</div>` : ''}
+      ${pg.subtitulo ? `<div class="bv-sub">${esc(pg.subtitulo)}</div>` : ''}
+      <h1 class="titulo pg-titulo">${esc(pg.titulo || '')}</h1>
+      ${texto}
+      ${auto ? `<div class="pg-lista">${auto}</div>` : ''}
+      ${fotos.length ? `<div class="pg-fotos ${fotos.length > 6 ? 'muchas' : ''}">${fotos.map(f => `<figure>${f.foto ? `<img src="${f.foto}" alt="">` : `<div class="pg-sinfoto">${esc((f.nombre || '?').trim().charAt(0).toUpperCase())}</div>`}${f.nombre ? `<figcaption>${esc(f.nombre)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
+    </section>`;
+    festejar();
+  }
+
   /* ---------- 4) Cierre ---------- */
   function renderFin() {
     const items = [];
@@ -1153,7 +1194,7 @@ const Pantalla = (() => {
      ========================================================= */
   const PESTANAS = [
     ['general', '🏠 General'], ['tema', '🎨 Temática'], ['musica', '🎵 Música'], ['ruleta1', '🎡 Ruleta 1 · Registrados'],
-    ['ruleta2', '🎡 Ruleta 2 · Excel'], ['nominaciones', '🏆 Nominaciones'], ['registrados', '👥 Registrados'],
+    ['ruleta2', '🎡 Ruleta 2 · Excel'], ['nominaciones', '🏆 Nominaciones'], ['paginas', '📄 Páginas adicionales'], ['registrados', '👥 Registrados'],
     ['conexion', '📶 Conexión'], ['usuarios', '🔐 Usuarios'], ['respaldo', '💾 Respaldo']
   ];
   const SOLO_ADMIN = ['conexion', 'usuarios', 'respaldo'];
@@ -1207,7 +1248,7 @@ const Pantalla = (() => {
     const c = $('#cfgCont'); if (!c) return;
     const f = {
       general: tabGeneral, tema: tabTema, musica: tabMusica, ruleta1: () => tabRuleta('ruleta1'), ruleta2: () => tabRuleta('ruleta2'),
-      nominaciones: tabNominaciones, registrados: tabRegistrados, conexion: tabConexion, usuarios: tabUsuarios, respaldo: tabRespaldo
+      nominaciones: tabNominaciones, paginas: tabPaginas, registrados: tabRegistrados, conexion: tabConexion, usuarios: tabUsuarios, respaldo: tabRespaldo
     }[pestana];
     c.onclick = c.oninput = c.onchange = null;
     c.innerHTML = ''; f(c); c.scrollTop = 0;
@@ -1226,7 +1267,7 @@ const Pantalla = (() => {
           <label class="bt">📁 Elegir imagen<input type="file" accept="image/*" id="fLogo" hidden></label>
           ${cfg.logo ? '<button class="bt rojo" id="bQuitarLogo">Quitar este logo</button>' : ''}</div></div>
       <h3 style="margin-top:26px">Orden de la fiesta</h3>
-      <p class="ayuda">Bienvenida → Ruleta 1 → Ruleta 2 → Nominaciones → Cierre. Desmarca lo que no vayas a usar.</p>
+      <p class="ayuda">Bienvenida → Ruleta 1 → Ruleta 2 → Nominaciones → Cierre. Desmarca lo que no vayas a usar. Para poner pantallas tuyas en medio, usa 📄 Páginas adicionales.</p>
       ${check('Ruleta 1: con las personas registradas por QR', 'flujo.ruleta1')}
       ${check('Ruleta 2: con la lista del Excel', 'flujo.ruleta2')}
       ${check('Nominaciones con votación por QR', 'flujo.nominaciones')}
@@ -1381,6 +1422,80 @@ const Pantalla = (() => {
         if (a === 'borrar') { if (nom.candidatos.length <= 2) { aviso('Cada nominación necesita al menos 2 candidatos', true); return; } nom.candidatos.splice(nom.candidatos.indexOf(cd), 1); }
       } else return;
       guardarCfg(); tabNominaciones(c);
+    };
+  }
+
+  const PLANTILLAS_PAG = [
+    { icono: '🏆', titulo: 'Estas son las nominaciones', subtitulo: 'Esta noche premiamos a', auto: 'nominaciones', texto: '' },
+    { icono: '🎉', titulo: 'Nuestros ganadores', subtitulo: 'Felicitaciones', auto: 'ganadores', texto: '' },
+    { icono: '🍽️', titulo: 'Programa de la noche', subtitulo: '', auto: '', texto: '19:00 Bienvenida\n20:00 Cena\n21:00 Sorteos y nominaciones\n22:00 ¡A bailar!' },
+    { icono: '🙏', titulo: 'Gracias a nuestro equipo', subtitulo: '', auto: '', texto: '', estilo: 'texto' }
+  ];
+  function tabPaginas(c) {
+    const pags = cfg.paginas || (cfg.paginas = []);
+    const opcionesPos = sel => {
+      const base = flujoBase().map(p => [p, nombrePantalla(p)]);
+      base.push(['fin', '— Antes del cierre (al final) —']);
+      return base.map(([k, t]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>Después de: ${esc(t)}</option>`).join('');
+    };
+    c.innerHTML = `<h3>Páginas adicionales</h3>
+      <p class="ayuda">Agrega las pantallas que quieras (por ejemplo "Estas son las nominaciones", el programa de la noche o un agradecimiento) y elige en qué parte de la fiesta aparecen. Usan automáticamente los colores, letras y adornos de la temática elegida, y salen en el menú ☰ de la pantalla.</p>
+      <div class="sugerencias">${PLANTILLAS_PAG.map((p, i) => `<button class="bt peq" data-plant="${i}">＋ ${esc(p.icono + ' ' + p.titulo)}</button>`).join('')}</div>
+      ${pags.map((g, i) => `<div class="caja-nom" data-pid="${g.id}">
+        <div class="cab"><b style="color:#d4af37">${i + 1}.</b>
+          <input class="txt" data-pk="icono" value="${esc(g.icono || '')}" placeholder="🙂" style="max-width:60px;flex:0 0 60px;text-align:center" title="Ícono o emoji">
+          <input class="txt" data-pk="titulo" value="${esc(g.titulo || '')}" placeholder="Título de la página">
+          <button class="bt peq" data-p="ver" title="Ver en la pantalla">👁 Ver</button>
+          <button class="bt peq" data-p="arriba" title="Subir">↑</button><button class="bt peq" data-p="abajo" title="Bajar">↓</button><button class="bt peq rojo" data-p="borrar" title="Eliminar">🗑</button></div>
+        <div class="campo"><label>¿Dónde aparece?</label><select data-pk="despues">${opcionesPos(g.despues)}</select></div>
+        <div class="campo"><label>Texto pequeño arriba del título (opcional)</label><input type="text" data-pk="subtitulo" value="${esc(g.subtitulo || '')}"></div>
+        <div class="campo"><label>Contenido (cada línea es un punto)</label><textarea data-pk="texto" class="pg-ed" placeholder="Escribe aquí lo que quieras mostrar">${esc(g.texto || '')}</textarea></div>
+        <div class="fila">
+          <div class="campo"><label>Mostrar el contenido como</label><select data-pk="estilo">
+            <option value="lista" ${g.estilo !== 'texto' ? 'selected' : ''}>Tarjetas numeradas</option>
+            <option value="texto" ${g.estilo === 'texto' ? 'selected' : ''}>Párrafos de texto</option></select></div>
+          <div class="campo"><label>Agregar automáticamente</label><select data-pk="auto">
+            <option value="" ${!g.auto ? 'selected' : ''}>Nada</option>
+            <option value="nominaciones" ${g.auto === 'nominaciones' ? 'selected' : ''}>La lista de nominaciones</option>
+            <option value="ganadores" ${g.auto === 'ganadores' ? 'selected' : ''}>Los ganadores hasta ese momento</option></select></div>
+        </div>
+        <div class="lbl" style="margin:6px 0">Fotos (opcional, hasta 12)</div>
+        ${(g.fotos || []).map(f => `<div class="cand-ed" data-fid="${f.id}">
+          <label class="ft" title="Subir foto">${f.foto ? `<img src="${f.foto}" alt="">` : '📷 Foto'}<input type="file" accept="image/*" hidden data-pfoto="1"></label>
+          <input class="txt" data-fk="nombre" value="${esc(f.nombre || '')}" placeholder="Nombre o leyenda">
+          <span><button class="bt peq rojo" data-f="borrar">✕</button></span></div>`).join('')}
+        <div class="acciones"><button class="bt" data-p="foto">＋ Foto</button></div>
+      </div>`).join('')}
+      <button class="bt oro" data-p="nueva">＋ Nueva página</button>`;
+
+    const buscar = el => { const caja = el.closest('[data-pid]'); return caja ? pags.find(x => x.id === caja.dataset.pid) : null; };
+    const nueva = (base = {}) => ({ id: nuevoId(), icono: '📄', titulo: 'Nueva página', subtitulo: '', texto: '', estilo: 'lista', auto: '', fotos: [], despues: 'fin', ...base });
+    c.oninput = e => {
+      const el = e.target, pg = buscar(el); if (!pg) return;
+      if (el.dataset.pk && el.tagName !== 'SELECT') { pg[el.dataset.pk] = el.value; guardarCfg(); }
+      if (el.dataset.fk) { const f = pg.fotos.find(x => x.id === el.closest('[data-fid]').dataset.fid); f.nombre = el.value; guardarCfg(); }
+    };
+    c.onchange = async e => {
+      const el = e.target, pg = buscar(el); if (!pg) return;
+      if (el.tagName === 'SELECT' && el.dataset.pk) { pg[el.dataset.pk] = el.value; guardarCfg(); return; }
+      if (!el.dataset.pfoto) return;
+      const f = pg.fotos.find(x => x.id === el.closest('[data-fid]').dataset.fid), a = el.files[0]; if (!a) return;
+      try { f.foto = await reducirImagen(a, { lado: 360 }); guardarCfg(); tabPaginas(c); } catch (er) { aviso(er.message, true); }
+    };
+    c.onclick = e => {
+      const pl = e.target.closest('[data-plant]');
+      if (pl) { const b = PLANTILLAS_PAG[+pl.dataset.plant]; pags.push(nueva({ ...b, despues: b.auto === 'nominaciones' ? (cfg.flujo.ruleta2 ? 'ruleta2' : cfg.flujo.ruleta1 ? 'ruleta1' : 'bienvenida') : 'fin' })); guardarCfg(); tabPaginas(c); c.scrollTop = c.scrollHeight; return; }
+      const b = e.target.closest('[data-p],[data-f]'); if (!b) return;
+      const pg = buscar(b), i = pg ? pags.indexOf(pg) : -1, a = b.dataset.p || b.dataset.f;
+      if (a === 'nueva') { pags.push(nueva()); guardarCfg(); tabPaginas(c); c.scrollTop = c.scrollHeight; return; }
+      if (a === 'ver') { pantalla = 'pag:' + pg.id; localStorage.setItem('fiesta.pantalla', pantalla); cerrarConfig(); return; }
+      if (a === 'arriba' && i > 0) [pags[i - 1], pags[i]] = [pags[i], pags[i - 1]];
+      else if (a === 'abajo' && i < pags.length - 1) [pags[i + 1], pags[i]] = [pags[i], pags[i + 1]];
+      else if (a === 'borrar' && b.dataset.p) { if (!confirm(`¿Eliminar la página "${pg.titulo}"?`)) return; pags.splice(i, 1); }
+      else if (a === 'foto') { pg.fotos = pg.fotos || []; if (pg.fotos.length >= 12) { aviso('Máximo 12 fotos por página', true); return; } pg.fotos.push({ id: nuevoId(), foto: '', nombre: '' }); }
+      else if (a === 'borrar' && b.dataset.f) { pg.fotos = pg.fotos.filter(x => x.id !== b.closest('[data-fid]').dataset.fid); }
+      else return;
+      guardarCfg(); tabPaginas(c);
     };
   }
 
